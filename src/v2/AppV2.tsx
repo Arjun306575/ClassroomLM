@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { LandingPage } from './LandingPage';
 import { GeneratingClassroom } from './GeneratingClassroom';
 import { LiveClassroom } from './LiveClassroom';
+import { ClassroomToolsProvider } from './ClassroomToolsProvider';
+import { AuthModal } from '../components/AuthModal';
 import { useAuth, getUserSavedStorageKey } from '../firebase/authContext';
 import { unlockAudio } from './audioManager';
 
@@ -11,7 +13,15 @@ import { photosynthesisLesson } from '../data/sampleLessons/photosynthesis';
 type ViewState = 'landing' | 'generating' | 'live-class';
 
 export default function AppV2() {
-  const { currentUser, savedItems: firestoreSavedItems, saveItem, deleteItem } = useAuth();
+  const {
+    currentUser,
+    savedItems: firestoreSavedItems,
+    saveItem,
+    deleteItem,
+    isAuthModalOpen,
+    authModalReason,
+    closeAuthModal
+  } = useAuth();
   const [viewState, setViewState] = useState<ViewState>('landing');
   const [activeLesson, setActiveLesson] = useState<any>(null);
   const [savedLessons, setSavedLessons] = useState<any[]>(() => {
@@ -541,73 +551,87 @@ export default function AppV2() {
   };
 
   return (
-    <div className="w-full min-h-screen overflow-x-hidden relative">
-      <AnimatePresence mode="wait">
-        {viewState === 'landing' && (
-          <motion.div
-            key="landing"
-            initial={{ opacity: 0, scale: 0.99 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.99 }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-            className="w-full min-h-screen"
-          >
-            <LandingPage 
-              onGenerate={handleGenerate}
-              onSaveMagicLens={handleSaveMagicLens}
-              onSaveSearch={handleSaveSearch}
-              savedLessons={combinedSavedLessons}
-              onLoadLesson={handleLoadLesson}
-              onLoadDemoLesson={handleLoadDemoLesson}
-              onDeleteLesson={handleDeleteSavedLesson}
-              isDarkMode={isDarkMode}
-              toggleTheme={toggleTheme}
-            />
-          </motion.div>
-        )}
+    <ClassroomToolsProvider
+      isDarkMode={isDarkMode}
+      onSaveMagicLens={handleSaveMagicLens}
+      onSaveSearch={handleSaveSearch}
+    >
+      <div className={`w-full min-h-screen overflow-x-hidden relative ${isDarkMode ? 'bg-[#070B16] text-[#F8FAFF]' : 'bg-[#F8FAFF] text-[#0F172A]'}`}>
+        <AnimatePresence mode="wait">
+          {viewState === 'landing' && (
+            <motion.div
+              key="landing"
+              initial={{ opacity: 0, scale: 0.985 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.42, ease: [0.34, 1.56, 0.64, 1] }}
+              className="w-full min-h-screen"
+            >
+              <LandingPage 
+                onGenerate={handleGenerate}
+                onSaveMagicLens={handleSaveMagicLens}
+                onSaveSearch={handleSaveSearch}
+                savedLessons={combinedSavedLessons}
+                onLoadLesson={handleLoadLesson}
+                onLoadDemoLesson={handleLoadDemoLesson}
+                onDeleteLesson={handleDeleteSavedLesson}
+                isDarkMode={isDarkMode}
+                toggleTheme={toggleTheme}
+              />
+            </motion.div>
+          )}
 
-        {viewState === 'generating' && activeLesson && (
-          <motion.div
-            key="generating"
-            initial={{ opacity: 0, scale: 0.98 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 1.02 }}
-            transition={{ duration: 0.45, ease: "easeInOut" }}
-            className="w-full min-h-screen"
-          >
-            <GeneratingClassroom 
-              lessonData={activeLesson}
-              onEnter={handleEnterLiveClassroom}
-              onGoHome={() => {
-                if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-                  window.speechSynthesis.cancel();
-                }
-                setViewState('landing');
-              }}
-              isDarkMode={isDarkMode}
-              onLessonReady={handleLessonReady}
-            />
-          </motion.div>
-        )}
+          {viewState === 'generating' && activeLesson && (
+            <motion.div
+              key="generating"
+              initial={{ opacity: 0, scale: 0.97 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 1.02 }}
+              transition={{ duration: 0.45, ease: [0.34, 1.56, 0.64, 1] }}
+              className="w-full min-h-screen"
+            >
+              <GeneratingClassroom 
+                lessonData={activeLesson}
+                onEnter={handleEnterLiveClassroom}
+                onGoHome={() => {
+                  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                  }
+                  setViewState('landing');
+                }}
+                isDarkMode={isDarkMode}
+                onLessonReady={handleLessonReady}
+              />
+            </motion.div>
+          )}
 
-        {viewState === 'live-class' && activeLesson && (
-          <motion.div
-            key="live-class"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5, ease: "easeInOut" }}
-            className="w-full h-screen"
-          >
-            <LiveClassroom 
-              lessonData={activeLesson}
-              onExit={handleExit}
-              isDarkMode={isDarkMode}
-            />
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+          {viewState === 'live-class' && activeLesson && (
+            <motion.div
+              key="live-class"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.34, 1.56, 0.64, 1] }}
+              className="w-full h-screen"
+            >
+              <LiveClassroom 
+                lessonData={activeLesson}
+                onExit={handleExit}
+                isDarkMode={isDarkMode}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Global Authentication Modal accessible from LandingPage, LiveClassroom & Classroom Tools */}
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={closeAuthModal}
+          reason={authModalReason}
+          isDarkMode={isDarkMode}
+        />
+      </div>
+    </ClassroomToolsProvider>
   );
 }
 

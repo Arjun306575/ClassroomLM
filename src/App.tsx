@@ -2236,7 +2236,7 @@ export default function App() {
 
           <div className="flex items-center gap-3">
             <motion.div layoutId="app-logo">
-              <img src="/logo512.svg" className="w-10 h-10 drop-shadow-md" alt="ClassroomLM Logo" />
+              <img src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png" className="w-10 h-10 rounded-xl object-cover drop-shadow-md" alt="ClassroomLM Logo" />
             </motion.div>
             <div>
               <motion.h1 

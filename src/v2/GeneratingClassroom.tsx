@@ -645,22 +645,22 @@ export function GeneratingClassroom({
       initial={{ opacity: 0, scale: 0.98 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 1.02 }}
-      transition={{ duration: 0.45, ease: "easeOut" }}
+      transition={{ duration: 0.45, ease: [0.34, 1.56, 0.64, 1] }}
       className={`min-h-[100dvh] w-full flex flex-col items-center justify-start sm:justify-center relative overflow-y-auto overflow-x-hidden px-4 sm:px-6 pt-16 sm:pt-12 pb-12 sm:pb-16 ${
-        isDarkMode ? 'bg-slate-950 text-white' : 'bg-slate-50 text-slate-900'
+        isDarkMode ? 'bg-[#070B16] text-[#F8FAFF]' : 'bg-[#F8FAFF] text-[#0F172A]'
       }`}
     >
       {/* Home Button - Fixed top-left for stable mobile access */}
       <div className="fixed top-4 left-4 sm:top-6 sm:left-6 z-50">
         <button 
           onClick={onGoHome}
-          className={`px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full flex items-center gap-2 font-bold text-xs sm:text-sm transition-all border shadow-md active:scale-95 ${
+          className={`font-ui min-h-[48px] px-4 py-2.5 rounded-full flex items-center gap-2 font-semibold text-xs sm:text-sm m3-spring active:scale-95 transition-all border shadow-md cursor-pointer ${
             isDarkMode 
-              ? 'bg-slate-900/90 hover:bg-slate-800 border-slate-700 text-white' 
-              : 'bg-white hover:bg-slate-100 border-slate-200 text-slate-800 shadow-sm'
+              ? 'bg-[#0F172A]/95 hover:bg-[#161E35] border-indigo-800/60 text-white' 
+              : 'bg-[#EEF2FF]/95 hover:bg-white border-indigo-200 text-[#0F172A] shadow-sm'
           }`}
         >
-          <Home className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+          <Home className="w-4 h-4" />
           <span>Home</span>
         </button>
       </div>
@@ -676,7 +676,10 @@ export function GeneratingClassroom({
         <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center mb-6">
           
           {/* Left Column: 3D DNA + Status Heading + Enter Classroom Button */}
-          <div className="flex flex-col items-center text-center">
+          <div className="flex flex-col items-center text-center relative">
+            {/* Ambient Breathing Neural Glow behind 3D DNA */}
+            <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 w-64 h-64 rounded-full bg-gradient-to-tr from-cyan-400/25 via-indigo-500/25 to-violet-500/25 blur-3xl animate-neural-breathe" />
+
             {/* 3D Realistic DNA Animation */}
             <div className="relative mb-2">
               <Realistic3DDNA />
@@ -688,12 +691,12 @@ export function GeneratingClassroom({
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
-              className="mb-6"
+              className="mb-6 relative z-10"
             >
-              <h1 className="text-3xl sm:text-4xl font-black tracking-tight mb-2">
+              <h1 className="font-display text-3xl sm:text-4xl font-extrabold tracking-[-0.03em] leading-[1.1] mb-2">
                 {isDone ? "Classroom Ready" : "Generating Classroom..."}
               </h1>
-              <p className={`text-base md:text-lg font-medium max-w-md mx-auto truncate px-4 ${
+              <p className={`font-display text-base md:text-lg font-semibold max-w-md mx-auto truncate px-4 ${
                 isDarkMode ? 'text-cyan-300' : 'text-indigo-600'
               }`}>
                 "{topicName}"
@@ -701,7 +704,7 @@ export function GeneratingClassroom({
             </motion.div>
 
             {/* Action Button: Auto-active once ready */}
-            <div className="w-full flex justify-center">
+            <div className="w-full flex justify-center relative z-10">
               {isDone ? (
                 <motion.button 
                   initial={{ scale: 0.9, opacity: 0 }}
@@ -709,14 +712,14 @@ export function GeneratingClassroom({
                   whileHover={{ scale: 1.05 }}
                   whileTap={{ scale: 0.96 }}
                   onClick={onEnter}
-                  className="px-8 py-4 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white rounded-full font-black text-lg flex items-center gap-3 shadow-[0_0_35px_rgba(99,102,241,0.5)] transition-all cursor-pointer"
+                  className="font-ui min-h-[54px] px-8 py-4 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:to-purple-500 text-white rounded-full font-bold text-base sm:text-lg flex items-center gap-3 shadow-[0_0_35px_rgba(99,102,241,0.5)] m3-spring active:scale-95 transition-all cursor-pointer"
                 >
-                  <Play className="w-6 h-6 fill-current" />
+                  <Play className="w-5 h-5 fill-current" />
                   <span>Enter Live Classroom</span>
                 </motion.button>
               ) : (
-                <div className="flex items-center gap-3 text-xs text-slate-400">
-                  <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+                <div className={`font-sans flex items-center gap-3 text-xs sm:text-sm ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-500 dark:text-cyan-400" />
                   <span>Synthesizing chalkboard & voice curriculum...</span>
                 </div>
               )}
@@ -726,12 +729,12 @@ export function GeneratingClassroom({
           {/* Right Column: Dynamic Progress Steps Card & Sponsored Banner */}
           <div className="flex flex-col items-center w-full">
             {/* Dynamic Progress Steps */}
-            <div className={`w-full p-5 rounded-3xl border mb-5 flex flex-col gap-3 shadow-lg ${
-              isDarkMode ? 'bg-slate-900/80 border-slate-800' : 'bg-white/90 border-slate-200 shadow-md'
+            <div className={`w-full p-5 sm:p-6 rounded-[28px] sm:rounded-[32px] border mb-5 flex flex-col gap-3 shadow-lg ${
+              isDarkMode ? 'bg-[#0F172A]/90 border-indigo-500/30' : 'bg-[#EEF2FF]/90 border-indigo-200/80 shadow-md'
             }`}>
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800/80">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Classroom Synthesis</span>
-                <span className="text-xs font-bold text-cyan-400">
+              <div className="flex items-center justify-between pb-2.5 border-b border-indigo-200/80 dark:border-slate-800/80">
+                <span className="font-ui text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Classroom Synthesis</span>
+                <span className="font-ui text-xs font-bold text-indigo-600 dark:text-cyan-400">
                   {isDone ? 'Complete (100%)' : `${Math.min(100, (generationStep + 1) * 20)}%`}
                 </span>
               </div>
@@ -743,24 +746,24 @@ export function GeneratingClassroom({
                 return (
                   <div 
                     key={idx}
-                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl transition-all ${
+                    className={`flex items-center justify-between px-3.5 py-2.5 rounded-[16px] transition-all ${
                       isCurrent 
-                        ? (isDarkMode ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-800/40' : 'bg-cyan-50 text-cyan-800 border border-cyan-200')
+                        ? (isDarkMode ? 'bg-cyan-950/60 text-cyan-300 border border-cyan-800/40' : 'bg-white text-indigo-700 border border-indigo-300 shadow-sm')
                         : isCompleted
-                          ? (isDarkMode ? 'text-emerald-400 opacity-80' : 'text-emerald-600 opacity-90')
-                          : 'opacity-40 text-slate-400'
+                          ? (isDarkMode ? 'text-emerald-400 opacity-85' : 'text-emerald-700 opacity-95')
+                          : 'opacity-45 text-slate-500 dark:text-slate-400'
                     }`}
                   >
                     <div className="flex items-center gap-3">
-                      <Icon className={`w-4 h-4 ${isCurrent ? 'animate-pulse text-cyan-400' : ''}`} />
-                      <span className="text-xs sm:text-sm font-semibold text-left">{st.label}</span>
+                      <Icon className={`w-4 h-4 ${isCurrent ? 'animate-pulse text-indigo-500 dark:text-cyan-400' : ''}`} />
+                      <span className="font-sans text-xs sm:text-sm font-medium text-left">{st.label}</span>
                     </div>
                     {isCompleted ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
                     ) : isCurrent ? (
-                      <Loader2 className="w-4 h-4 animate-spin text-cyan-400 shrink-0" />
+                      <Loader2 className="w-4 h-4 animate-spin text-indigo-500 dark:text-cyan-400 shrink-0" />
                     ) : (
-                      <div className="w-2 h-2 rounded-full bg-slate-600 shrink-0" />
+                      <div className="w-2 h-2 rounded-full bg-slate-400 dark:bg-slate-600 shrink-0" />
                     )}
                   </div>
                 );
@@ -769,14 +772,16 @@ export function GeneratingClassroom({
 
             {/* Dedicated Adsterra Multi-Breakpoint Banner Container & Social Bar */}
             <div className="w-full flex flex-col items-center shrink-0">
-              <p className="text-[11px] font-semibold tracking-wider text-slate-300 dark:text-slate-200 uppercase mb-2 text-center drop-shadow-sm select-none">
+              <p className={`font-ui text-[11px] font-semibold tracking-wider uppercase mb-2 text-center select-none ${
+                isDarkMode ? 'text-slate-300' : 'text-slate-500'
+              }`}>
                 📢 Sponsored Content
               </p>
               <div 
                 ref={bannerContainerRef}
                 id="adsterra-banner-container"
-                className={`min-h-[50px] w-full flex items-center justify-center rounded-2xl transition-all ${
-                  isDarkMode ? 'bg-slate-900/40 border border-slate-800/80' : 'bg-slate-100/70 border border-slate-200'
+                className={`min-h-[50px] w-full flex items-center justify-center rounded-[22px] transition-all ${
+                  isDarkMode ? 'bg-[#0F172A]/60 border border-slate-800/80' : 'bg-[#F1F5F9] border border-indigo-200/70'
                 }`}
                 style={{ touchAction: 'pan-y' }}
               />

@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState, useCallback } from 'react';
 import { 
   Send, X, Loader2, Hand, Mic, Globe, Lock,
   Library, Maximize2, Minimize2, ChevronLeft, ChevronRight, Volume2,
-  Sparkles, Award, BookOpen, ArrowRight, RotateCcw, CheckCircle2, RefreshCw, Zap
+  Sparkles, Award, BookOpen, ArrowRight, RotateCcw, CheckCircle2, RefreshCw, Zap,
+  Calculator, Search as SearchIcon, Wand2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import Markdown from 'react-markdown';
@@ -15,6 +16,7 @@ import { InteractiveQuiz2D } from './InteractiveQuiz2D';
 import { TeacherMascot2D } from './TeacherMascot2D';
 import { AiQuizGame } from './AiQuizGame';
 import { useAuth } from '../firebase/authContext';
+import { useClassroomTools } from './ClassroomToolsProvider';
 import { QuizQuestion } from '../types';
 import { getAudioContext, unlockAudio, smoothAudioBuffer } from './audioManager';
 import { storytellerBgm } from './storyBgmManager';
@@ -167,9 +169,9 @@ const Blackboard2D = ({
   return (
     <div className={`w-full h-full ${
       isStoryteller
-        ? 'bg-gradient-to-br from-[#1d0e33] via-[#120726] to-[#0a0316] border-2 sm:border-[6px] md:border-[8px] border-[#3e1d6e] ring-1 ring-purple-400/40 rounded-xl sm:rounded-2xl landscape:border-2 landscape:rounded-lg shadow-[inset_0_0_80px_rgba(40,12,70,0.85),_0_15px_40px_rgba(0,0,0,0.7)]'
-        : 'bg-gradient-to-br from-[#0c201a] via-[#091a15] to-[#061410] border-2 sm:border-[6px] md:border-[8px] border-[#1d2d25] ring-1 ring-emerald-500/20 rounded-xl sm:rounded-2xl landscape:border-2 landscape:rounded-lg shadow-[inset_0_0_70px_rgba(0,0,0,0.85),_0_15px_35px_rgba(0,0,0,0.6)]'
-    } relative overflow-hidden flex flex-col p-2 sm:p-3.5 md:p-5 landscape:p-1.5 select-text`}>
+        ? 'bg-gradient-to-br from-[#1d0e33] via-[#120726] to-[#0a0316] border-2 sm:border-[5px] md:border-[6px] border-[#3e1d6e] ring-1 ring-purple-400/40 rounded-[28px] sm:rounded-[32px] landscape:border-2 landscape:rounded-[18px] shadow-[inset_0_0_80px_rgba(40,12,70,0.85),_0_18px_45px_rgba(15,23,42,0.45)]'
+        : 'bg-gradient-to-br from-[#0c201a] via-[#091a15] to-[#061410] border-2 sm:border-[5px] md:border-[6px] border-[#1d2d25] ring-1 ring-emerald-500/25 rounded-[28px] sm:rounded-[32px] landscape:border-2 landscape:rounded-[18px] shadow-[inset_0_0_70px_rgba(0,0,0,0.85),_0_18px_40px_rgba(15,23,42,0.4)]'
+    } relative overflow-hidden flex flex-col p-3 sm:p-4 md:p-6 landscape:p-2 select-text m3-spring`}>
       {/* Background stardust or chalk grain texture */}
       {isStoryteller ? (
         <div className="absolute inset-0 opacity-[0.16] pointer-events-none bg-[radial-gradient(#f3e8ff_1px,transparent_1px)] [background-size:22px_22px]" />
@@ -206,7 +208,7 @@ const Blackboard2D = ({
           } pb-1 sm:pb-1.5 landscape:pb-0.5 mb-1 sm:mb-1.5 landscape:mb-1 shrink-0 flex flex-row items-center justify-between gap-1.5 sm:gap-2 flex-nowrap`}>
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {isStoryteller && (
-                <span className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-sm animate-pulse">
+                <span className="font-ui shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-sm animate-pulse">
                   📖 Story Adventure
                 </span>
               )}
@@ -214,9 +216,9 @@ const Blackboard2D = ({
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 key={heading}
-                className={`text-xs sm:text-base md:text-xl landscape:text-xs font-black ${
-                  isStoryteller ? 'text-amber-100 font-serif' : 'text-white font-sans'
-                } tracking-tight drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] truncate max-w-[65%] landscape:max-w-[60%]'`}
+                className={`font-display text-sm sm:text-lg md:text-2xl landscape:text-sm font-extrabold ${
+                  isStoryteller ? 'text-amber-100' : 'text-white'
+                } tracking-[-0.03em] leading-[1.1] drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] truncate max-w-[65%] landscape:max-w-[60%]`}
                 title={typeof heading === 'string' ? heading : undefined}
               >
                 <Markdown
@@ -250,13 +252,13 @@ const Blackboard2D = ({
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.18, ease: "easeOut" }}
-                    className={`text-xs sm:text-sm md:text-base landscape:text-[11px] sm:landscape:text-xs font-medium flex items-start gap-1.5 sm:gap-2 leading-relaxed landscape:leading-snug rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 landscape:py-0.5 landscape:px-2 transition-all ${
+                    className={`font-sans text-xs sm:text-sm md:text-base landscape:text-[11px] sm:landscape:text-xs font-normal flex items-start gap-2 sm:gap-2.5 leading-[1.6] landscape:leading-snug rounded-[18px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 landscape:py-1 landscape:px-2.5 transition-all m3-spring ${
                       isStoryteller
                         ? (isActive 
                             ? 'bg-purple-900/80 text-amber-50 shadow-lg border border-amber-400/60 ring-1 ring-amber-400/30' 
                             : 'bg-purple-950/40 text-purple-100 hover:bg-purple-900/40 border border-purple-500/20')
                         : (isActive 
-                            ? 'bg-emerald-950/70 text-emerald-100 shadow-md border border-emerald-400/50' 
+                            ? 'bg-emerald-950/75 text-emerald-100 shadow-md border border-emerald-400/50' 
                             : 'text-slate-100 hover:bg-white/5 border border-transparent')
                     }`}
                   >
@@ -321,36 +323,34 @@ const Blackboard2D = ({
                 isStoryteller 
                   ? 'bg-purple-950/70 border-2 border-amber-400/40 shadow-[0_8px_30px_rgba(0,0,0,0.8)]' 
                   : 'bg-slate-950/60 border border-white/20 shadow-2xl'
-              } rounded-xl p-1 landscape:p-1 sm:p-2 overflow-hidden`}>
-                <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden rounded-lg">
+              } rounded-[22px] p-1.5 landscape:p-1 sm:p-2.5 overflow-hidden`}>
+                <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden rounded-[16px]">
                   <img 
                     src={displayImage} 
                     onError={() => setImgError(true)}
                     onClick={() => setIsZoomed(true)}
-                    className="w-full h-full object-cover rounded-lg cursor-zoom-in hover:brightness-105 transition-all shadow-inner" 
+                    className="w-full h-full object-cover rounded-[16px] cursor-zoom-in hover:brightness-105 transition-all shadow-inner" 
                     alt={imageCaption || (isStoryteller ? "Storybook adventure illustration" : "Chalkboard lesson illustration")} 
                     title="Click to view full-resolution visual"
                   />
                   {isStoryteller && (
-                    <div className="absolute top-1.5 left-1.5 px-2 py-0.5 bg-black/70 backdrop-blur-md rounded-full border border-amber-400/50 text-[10px] text-amber-300 font-bold flex items-center gap-1 shadow-md">
+                    <div className="font-ui absolute top-1.5 left-1.5 px-2.5 py-0.5 bg-black/70 backdrop-blur-md rounded-full border border-amber-400/50 text-[10px] text-amber-300 font-semibold flex items-center gap-1 shadow-md">
                       ✨ Story Scene
                     </div>
                   )}
                 </div>
                 <div className="mt-1.5 w-full flex items-center justify-between gap-2 px-1 shrink-0">
-                  <span className={`text-[10px] sm:text-xs ${
-                    isStoryteller ? 'text-amber-200 font-serif' : 'text-amber-300/90 font-sans'
-                  } font-medium truncate flex-1`}>
+                  <span className="font-sans text-[10px] sm:text-xs text-amber-200/95 font-medium truncate flex-1">
                     {imageCaption || (isStoryteller ? "Storybook Scene" : (diagramType && diagramType !== 'none' ? `Visual Diagram: ${diagramType}` : "Visual Diagram"))}
                   </span>
                   <button 
                     type="button"
                     onClick={() => setIsZoomed(true)}
-                    className={`text-[9px] sm:text-[10px] ${
+                    className={`font-ui text-[10px] sm:text-xs ${
                       isStoryteller 
                         ? 'text-amber-300 hover:text-white bg-purple-900/90 hover:bg-purple-800 border-purple-500/50' 
                         : 'text-cyan-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 border-slate-700'
-                    } px-2 py-0.5 rounded border shrink-0 font-sans`}
+                    } px-2.5 py-1 rounded-full border shrink-0 m3-spring active:scale-95`}
                   >
                     Zoom
                   </button>
@@ -408,9 +408,13 @@ export function LiveClassroom({
   isDarkMode = true 
 }: LiveClassroomProps) {
   const { getIdToken, currentUser, openAuthModal } = useAuth();
+  const { openCalculator, openSearch, openMagicChoice } = useClassroomTools();
   const [isReady, setIsReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showLandscapeTip, setShowLandscapeTip] = useState(false);
+  const [isPortraitMode, setIsPortraitMode] = useState(false);
+  const [isStoryBgmActive, setIsStoryBgmActive] = useState(true);
+  const [isAskFocused, setIsAskFocused] = useState(false);
   const isDemo = Boolean(lessonData?.isDemoLesson);
   const [demoPromptMessage, setDemoPromptMessage] = useState<string | null>(null);
   const demoTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -1422,29 +1426,48 @@ export function LiveClassroom({
 
       {/* FULL-SCREEN IMMERSIVE CLASSROOM */}
       {!isPreClass && isReady && (
-        <div className="flex-1 w-full h-full flex flex-col overflow-hidden bg-slate-950">
+        <div className={`flex-1 w-full h-full flex flex-col overflow-hidden transition-colors ${
+          isDarkMode ? 'bg-[#070B16] text-[#F8FAFF]' : 'bg-[#F8FAFF] text-[#0F172A]'
+        }`}>
           
           {/* TOP CLASSROOM NAVIGATION BAR - Clean, Mobile & Landscape Optimized */}
-          <header className="h-10 sm:h-14 landscape:h-9 bg-slate-900/95 border-b border-slate-800 backdrop-blur-md px-2 sm:px-4 landscape:px-2.5 flex items-center justify-between shrink-0 z-30 shadow-md">
-            <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+          <header className={`h-11 sm:h-14 landscape:h-9 border-b backdrop-blur-xl px-2 sm:px-4 landscape:px-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm ${
+            isDarkMode
+              ? 'bg-[#0F172A]/95 border-indigo-900/50 text-[#F8FAFF]'
+              : 'bg-[#EEF2FF]/95 border-indigo-200/80 text-[#0F172A]'
+          }`}>
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+              <img
+                src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png"
+                alt="ClassroomLM Logo"
+                className="w-6 h-6 sm:w-7 sm:h-7 landscape:w-5 landscape:h-5 rounded-xl object-cover shrink-0 shadow-sm"
+              />
               <div className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <h2 className="text-xs sm:text-sm md:text-base font-bold text-white tracking-wide truncate max-w-[130px] xs:max-w-[180px] sm:max-w-none">
+              <h2 className="font-display text-xs sm:text-sm md:text-base font-bold tracking-[-0.03em] leading-[1.1] truncate max-w-[115px] xs:max-w-[165px] sm:max-w-none">
                 {lessonData?.title || "ClassroomLM Live Session"}
               </h2>
-              <span className="text-[10px] sm:text-xs bg-indigo-900/60 text-indigo-300 border border-indigo-700/50 px-2 py-0.5 rounded-full font-medium hidden md:inline shrink-0">
+              <span className={`font-ui text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-medium hidden md:inline shrink-0 border ${
+                isDarkMode
+                  ? 'bg-indigo-950/70 text-indigo-300 border-indigo-700/50'
+                  : 'bg-white/90 text-indigo-700 border-indigo-200'
+              }`}>
                 {lessonData?.config?.classLevel || "Class 10"} • {currentLanguage}
               </span>
             </div>
 
             {/* Center Switcher: Slides vs Quiz */}
-            <div className="flex items-center bg-slate-800/90 rounded-full p-0.5 sm:p-1 border border-slate-700/80 shadow-inner">
+            <div className={`flex items-center rounded-full p-0.5 sm:p-1 border shadow-inner ${
+              isDarkMode
+                ? 'bg-[#161E35] border-indigo-900/60'
+                : 'bg-[#F1F5F9] border-indigo-200/80'
+            }`}>
               <button
                 type="button"
                 onClick={() => setIsQuizActive(false)}
-                className={`px-2 sm:px-3 py-0.5 sm:py-1 landscape:py-0.5 text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
+                className={`font-ui rounded-full px-2.5 sm:px-3.5 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer ${
                   !isQuizActive
-                    ? 'bg-indigo-600 text-white shadow-md'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-md'
+                    : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
                 title="View lesson blackboard slides"
               >
@@ -1460,12 +1483,12 @@ export function LiveClassroom({
                     fetchFreshQuiz();
                   }
                 }}
-                className={`px-2 sm:px-3 py-0.5 sm:py-1 landscape:py-0.5 text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 ${
+                className={`font-ui rounded-full px-2.5 sm:px-3.5 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer ${
                   isQuizActive
-                    ? 'bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 font-black shadow-md'
+                    ? 'bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 font-bold shadow-md'
                     : currentStepIndex >= timeline.length - 1
-                    ? 'bg-cyan-500/20 text-cyan-300 hover:text-white border border-cyan-400/40 animate-pulse'
-                    : 'text-slate-400 hover:text-white'
+                    ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 border border-cyan-400/50 animate-pulse'
+                    : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
                 title="Take 3-5 assessment questions based on this lesson"
               >
@@ -1477,7 +1500,7 @@ export function LiveClassroom({
               </button>
             </div>
             
-            <div className="flex items-center gap-1 sm:gap-2 md:gap-3 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-2 md:gap-2.5 shrink-0">
               {/* Storyteller Background Music Toggle (Active strictly in Storyteller persona) */}
               {isStoryteller && (
                 <button
@@ -1486,10 +1509,10 @@ export function LiveClassroom({
                     const unmuted = storytellerBgm.toggleMute();
                     setIsStoryBgmActive(unmuted);
                   }}
-                  className={`px-2 sm:px-2.5 py-0.5 sm:py-1 landscape:py-0.5 rounded-full text-[10px] sm:text-xs font-bold transition-all flex items-center gap-1 shadow-sm shrink-0 ${
+                  className={`font-ui px-2.5 sm:px-3 py-1 landscape:py-0.5 rounded-full text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 shadow-sm shrink-0 cursor-pointer ${
                     isStoryBgmActive 
-                      ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50 hover:bg-amber-500/30 ring-1 ring-amber-400/30' 
-                      : 'bg-slate-800 text-slate-400 border border-slate-700 hover:text-white'
+                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-400/50 hover:bg-amber-500/30 ring-1 ring-amber-400/30' 
+                      : isDarkMode ? 'bg-slate-800 text-slate-400 border border-slate-700 hover:text-white' : 'bg-[#F1F5F9] text-slate-600 border border-slate-200'
                   }`}
                   title={isStoryBgmActive ? "Story Music Playing (Low Volume) - Click to Mute" : "Story Music Muted - Click to Play"}
                 >
@@ -1502,10 +1525,10 @@ export function LiveClassroom({
                 <button
                   type="button"
                   onClick={() => setShowLandscapeTip(prev => !prev)}
-                  className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-400/40 flex items-center gap-1 shrink-0 hover:bg-cyan-900/80 transition-colors"
+                  className="font-ui px-2.5 py-1 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-400/40 flex items-center gap-1 shrink-0 hover:bg-cyan-500/25 m3-spring active:scale-95 transition-all"
                   title="Rotate your screen for the best experience"
                 >
-                  <RotateCcw className="w-3 h-3 text-cyan-400 animate-spin [animation-duration:4s]" />
+                  <RotateCcw className="w-3 h-3 text-cyan-500 dark:text-cyan-400 animate-spin [animation-duration:4s]" />
                   <span className="hidden xs:inline">Rotate screen</span>
                 </button>
               )}
@@ -1513,7 +1536,11 @@ export function LiveClassroom({
               {/* Fullscreen Toggle Button */}
               <button
                 onClick={toggleFullScreen}
-                className="w-6 h-6 sm:w-8 sm:h-8 landscape:w-6 landscape:h-6 flex items-center justify-center rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 transition-colors shrink-0"
+                className={`w-8 h-8 sm:w-9 sm:h-9 landscape:w-7 landscape:h-7 flex items-center justify-center rounded-full border m3-spring active:scale-95 transition-all shrink-0 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-[#161E35] hover:bg-indigo-900/50 text-slate-200 border-indigo-800/60'
+                    : 'bg-white/90 hover:bg-indigo-50 text-[#0F172A] border-indigo-200'
+                }`}
                 title={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
               >
                 {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
@@ -1522,7 +1549,7 @@ export function LiveClassroom({
               {/* Exit Button */}
               <button 
                 onClick={onExit}
-                className="px-2 sm:px-3.5 py-0.5 sm:py-1.5 landscape:py-0.5 landscape:px-2 rounded-full bg-red-600/80 hover:bg-red-600 text-white text-xs landscape:text-[11px] font-bold flex items-center gap-1 transition-colors shadow-sm shrink-0"
+                className="font-ui px-2.5 sm:px-3.5 py-1 sm:py-1.5 landscape:py-0.5 landscape:px-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs landscape:text-[11px] font-semibold flex items-center gap-1 m3-spring active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer"
                 title="Leave Classroom"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
@@ -1541,24 +1568,109 @@ export function LiveClassroom({
                 transition={{ duration: 0.25 }}
                 className="fixed top-12 sm:top-14 inset-x-0 mx-auto max-w-sm px-3 z-[120] pointer-events-none flex justify-center"
               >
-                <div className="pointer-events-auto bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-cyan-400/80 text-cyan-200 shadow-[0_10px_35px_rgba(0,0,0,0.85)] ring-2 ring-cyan-400/30 backdrop-blur-2xl rounded-full px-3.5 py-1.5 flex items-center gap-2 text-xs font-semibold">
+                <div className="font-ui pointer-events-auto bg-[#0F172A]/95 border border-cyan-400/70 text-cyan-200 shadow-[0_10px_35px_rgba(15,23,42,0.45)] ring-2 ring-cyan-400/25 backdrop-blur-2xl rounded-full px-3.5 py-2 flex items-center gap-2 text-xs font-medium">
                   <RotateCcw className="w-3.5 h-3.5 text-cyan-400 shrink-0 animate-spin [animation-duration:3s]" />
                   <span>Rotate your screen to landscape for the best experience!</span>
                   <button
                     type="button"
                     onClick={() => setShowLandscapeTip(false)}
-                    className="ml-1 text-slate-400 hover:text-white p-0.5 rounded-full transition-colors"
+                    className="ml-1 text-slate-400 hover:text-white p-1 rounded-full transition-colors"
                     title="Dismiss"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* MAIN CLASSROOM STAGE: 100% MAXIMIZED BLACKBOARD */}
-          <main className="flex-1 w-full relative overflow-hidden flex flex-col p-1 sm:p-2.5 md:p-4 landscape:p-1 bg-slate-950 min-h-0">
+          {/* MAIN CLASSROOM STAGE: SPACIOUS M3 EXPRESSIVE BOARD + FLOATING PILL TOOLBAR */}
+          <main className={`flex-1 w-full relative overflow-hidden flex flex-col p-1.5 sm:p-3 md:p-4 landscape:p-1 min-h-0 ${
+            isDarkMode ? 'bg-[#070B16]' : 'bg-[#F8FAFF]'
+          }`}>
+            {/* Subtle Ambient Neural Glow Behind Active Classroom Stage */}
+            <div
+              className={`pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[520px] h-[220px] rounded-full blur-3xl transition-opacity duration-700 ${
+                isSpeaking || isAnsweringDoubt
+                  ? 'opacity-45 animate-neural-breathe bg-gradient-to-r from-cyan-400/35 via-indigo-500/30 to-violet-500/35'
+                  : 'opacity-20 bg-gradient-to-r from-cyan-400/20 via-indigo-500/20 to-violet-500/20'
+              }`}
+            />
+
+            {/* FLOATING PILL-SHAPED CLASSROOM TOOLBAR (AI Search, Magic Lens, Smart Calculator, Quiz) */}
+            <div className="relative z-20 shrink-0 mb-1.5 sm:mb-2.5 landscape:mb-1 flex justify-center">
+              <div
+                className={`inline-flex items-center gap-1 sm:gap-1.5 rounded-full px-1.5 py-1 sm:px-2 sm:py-1.5 landscape:px-1.5 landscape:py-0.5 backdrop-blur-xl border shadow-lg max-w-full overflow-x-auto scrollbar-none ${
+                  isDarkMode
+                    ? 'bg-[#0F172A]/90 border-indigo-500/35 text-[#F8FAFF] shadow-[0_8px_30px_rgba(2,6,23,0.65)]'
+                    : 'bg-[#EEF2FF]/95 border-indigo-200/90 text-[#0F172A] shadow-[0_8px_26px_rgba(79,70,229,0.12)]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => openSearch()}
+                  className={`font-ui min-h-[42px] sm:min-h-[48px] landscape:min-h-[30px] landscape:h-7 px-3 sm:px-4 landscape:px-2.5 rounded-full text-xs landscape:text-[11px] font-semibold flex items-center gap-1.5 m3-spring active:scale-95 transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                    isDarkMode
+                      ? 'hover:bg-indigo-500/20 text-cyan-200'
+                      : 'hover:bg-white text-[#0F172A]'
+                  }`}
+                  title="Open AI Chalkboard Search"
+                >
+                  <SearchIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-500 dark:text-cyan-400 shrink-0" />
+                  <span>AI Search</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openMagicChoice()}
+                  className={`font-ui min-h-[42px] sm:min-h-[48px] landscape:min-h-[30px] landscape:h-7 px-3 sm:px-4 landscape:px-2.5 rounded-full text-xs landscape:text-[11px] font-semibold flex items-center gap-1.5 m3-spring active:scale-95 transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                    isDarkMode
+                      ? 'hover:bg-violet-500/20 text-violet-200'
+                      : 'hover:bg-white text-[#0F172A]'
+                  }`}
+                  title="Scan a problem with Magic Lens"
+                >
+                  <Wand2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-violet-500 dark:text-violet-400 shrink-0" />
+                  <span>Magic Lens</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={openCalculator}
+                  className={`font-ui min-h-[42px] sm:min-h-[48px] landscape:min-h-[30px] landscape:h-7 px-3 sm:px-4 landscape:px-2.5 rounded-full text-xs landscape:text-[11px] font-semibold flex items-center gap-1.5 m3-spring active:scale-95 transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                    isDarkMode
+                      ? 'hover:bg-emerald-500/20 text-emerald-200'
+                      : 'hover:bg-white text-[#0F172A]'
+                  }`}
+                  title="Open Smart Scientific Calculator"
+                >
+                  <Calculator className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                  <span>Calculator</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsQuizActive(prev => !prev);
+                    if (!isQuizActive && quizQuestions.length === 0 && !isQuizLoading) {
+                      fetchFreshQuiz();
+                    }
+                  }}
+                  className={`font-ui min-h-[42px] sm:min-h-[48px] landscape:min-h-[30px] landscape:h-7 px-3 sm:px-4 landscape:px-2.5 rounded-full text-xs landscape:text-[11px] font-semibold flex items-center gap-1.5 m3-spring active:scale-95 transition-all shrink-0 cursor-pointer whitespace-nowrap ${
+                    isQuizActive
+                      ? 'bg-[#0F172A] dark:bg-gradient-to-r dark:from-cyan-400 dark:to-indigo-500 text-white dark:text-slate-950 shadow-md'
+                      : isDarkMode
+                      ? 'hover:bg-indigo-500/20 text-amber-200'
+                      : 'hover:bg-white text-[#0F172A]'
+                  }`}
+                  title="Toggle Interactive Lesson Quiz"
+                >
+                  <Award className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${isQuizActive ? 'text-cyan-300 dark:text-slate-950' : 'text-amber-500 dark:text-amber-400'}`} />
+                  <span>{isQuizActive ? 'Back to Board' : 'Quiz'}</span>
+                </button>
+              </div>
+            </div>
+
             {/* Full-Screen Blackboard */}
             <section className="relative z-10 w-full h-full min-w-0 flex-1 flex flex-col min-h-0">
               <div className="relative flex-1 min-h-0 w-full h-full">
@@ -1605,7 +1717,7 @@ export function LiveClassroom({
           </main>
 
           {/* DEDICATED FLOATING SUBTITLES HUD - Sleek, compact chip that preserves chalkboard space */}
-          <div className="absolute bottom-11 sm:bottom-15 landscape:bottom-10 inset-x-0 mx-auto max-w-sm sm:max-w-xl px-2 z-30 pointer-events-none flex justify-center">
+          <div className="absolute bottom-12 sm:bottom-16 landscape:bottom-10 inset-x-0 mx-auto max-w-sm sm:max-w-xl px-2 z-30 pointer-events-none flex justify-center">
             <AnimatePresence mode="wait">
               {captionLine && (
                 <motion.div 
@@ -1614,15 +1726,15 @@ export function LiveClassroom({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: -4, scale: 0.98 }}
                   transition={{ duration: 0.18 }}
-                  className={`pointer-events-auto px-3 py-1 sm:py-1.5 landscape:py-0.5 ${
+                  className={`pointer-events-auto px-3.5 py-1.5 landscape:py-0.5 ${
                     isStoryteller 
                       ? 'bg-purple-950/95 border-amber-400/50 shadow-[0_4px_20px_rgba(0,0,0,0.8)] ring-1 ring-amber-400/30' 
-                      : 'bg-slate-950/92 border-cyan-400/40 shadow-lg ring-1 ring-cyan-500/20'
+                      : 'bg-[#0F172A]/95 border-cyan-400/40 shadow-lg ring-1 ring-cyan-500/20'
                   } backdrop-blur-xl rounded-full border max-w-full`}
                 >
-                  <p className={`text-[11px] sm:text-xs landscape:text-[10px] font-medium ${
-                    isStoryteller ? 'text-amber-100 font-serif' : 'text-white/95 font-sans'
-                  } leading-snug tracking-wide text-center line-clamp-1 sm:line-clamp-2 px-1`}>
+                  <p className={`font-sans text-[11px] sm:text-xs landscape:text-[10px] font-medium ${
+                    isStoryteller ? 'text-amber-100' : 'text-white/95'
+                  } leading-[1.5] tracking-wide text-center line-clamp-1 sm:line-clamp-2 px-1`}>
                     {captionLine}
                   </p>
                 </motion.div>
@@ -1638,16 +1750,20 @@ export function LiveClassroom({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: 14, scale: 0.95 }}
                 transition={{ duration: 0.2 }}
-                className="fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-slate-900/95 border border-amber-500/60 text-white shadow-[0_12px_40px_rgba(0,0,0,0.85)] backdrop-blur-2xl pointer-events-auto max-w-[92vw]"
+                className={`fixed bottom-16 sm:bottom-20 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 px-4 sm:px-5 py-3 rounded-[24px] border shadow-[0_12px_40px_rgba(15,23,42,0.45)] backdrop-blur-2xl pointer-events-auto max-w-[92vw] ${
+                  isDarkMode
+                    ? 'bg-[#0F172A]/95 border-amber-500/60 text-white'
+                    : 'bg-[#EEF2FF]/95 border-amber-400/70 text-[#0F172A]'
+                }`}
               >
-                <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-400 shrink-0">
+                <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/50 flex items-center justify-center text-amber-500 dark:text-amber-400 shrink-0">
                   <Lock className="w-4 h-4" />
                 </div>
                 <div className="flex flex-col text-left">
-                  <span className="text-xs sm:text-sm font-bold text-slate-100">
+                  <span className="font-ui text-xs sm:text-sm font-semibold">
                     {demoPromptMessage}
                   </span>
-                  <span className="text-[10px] sm:text-[11px] text-slate-400">
+                  <span className={`font-sans text-[10px] sm:text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
                     Live doubts and interactive voice Q&A require signing in.
                   </span>
                 </div>
@@ -1657,14 +1773,14 @@ export function LiveClassroom({
                     setDemoPromptMessage(null);
                     openAuthModal("Please sign in to use this feature");
                   }}
-                  className="ml-1 sm:ml-2 px-3 py-1.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold text-xs shadow-md transition-all active:scale-95 shrink-0"
+                  className="font-ui ml-1 sm:ml-2 px-3.5 py-2 rounded-full bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-semibold text-xs shadow-md m3-spring active:scale-95 transition-all shrink-0"
                 >
                   Sign In
                 </button>
                 <button
                   type="button"
                   onClick={() => setDemoPromptMessage(null)}
-                  className="p-1 rounded-full text-slate-400 hover:text-white transition-colors shrink-0"
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors shrink-0"
                   title="Dismiss"
                 >
                   <X className="w-4 h-4" />
@@ -1674,7 +1790,11 @@ export function LiveClassroom({
           </AnimatePresence>
 
           {/* DOCKED BOTTOM CONTROL BAR - FITS IN ONE LINE */}
-          <footer className="relative w-full h-10 sm:h-13 landscape:h-9 bg-slate-900/95 border-t border-slate-800 backdrop-blur-xl px-2 sm:px-3 landscape:px-2 py-1 landscape:py-0.5 flex items-center justify-between gap-1 sm:gap-2 z-40 shrink-0 shadow-[0_-8px_30px_rgba(0,0,0,0.5)] overflow-x-auto scrollbar-none flex-nowrap">
+          <footer className={`relative w-full h-11 sm:h-15 landscape:h-9 border-t backdrop-blur-xl px-2 sm:px-3 landscape:px-2 py-1 landscape:py-0.5 flex items-center justify-between gap-1 sm:gap-2 z-40 shrink-0 shadow-[0_-8px_30px_rgba(15,23,42,0.18)] overflow-x-auto scrollbar-none flex-nowrap ${
+            isDarkMode
+              ? 'bg-[#0F172A]/95 border-indigo-900/60 text-[#F8FAFF]'
+              : 'bg-[#EEF2FF]/95 border-indigo-200/80 text-[#0F172A]'
+          }`}>
             
             {/* Left Action Buttons: Raise Hand & Replay Voice */}
             <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
@@ -1682,14 +1802,14 @@ export function LiveClassroom({
               <button
                 type="button"
                 onClick={handleRaiseHand}
-                className={`flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full font-bold text-xs landscape:text-[11px] transition-all shadow-sm active:scale-95 shrink-0 ${
+                className={`font-ui flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 landscape:py-0.5 rounded-full font-semibold text-xs landscape:text-[11px] m3-spring active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer ${
                   isListening
                     ? 'bg-amber-500 hover:bg-amber-600 text-white animate-pulse ring-2 ring-amber-500/40'
-                    : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    : 'bg-[#0F172A] dark:bg-indigo-600 hover:bg-indigo-700 text-white'
                 }`}
                 title="Raise hand to speak your question"
               >
-                {isListening ? <Mic className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> : <Hand className="w-3 h-3 sm:w-3.5 sm:h-3.5" />}
+                {isListening ? <Mic className="w-3.5 h-3.5" /> : <Hand className="w-3.5 h-3.5" />}
                 <span className="hidden sm:inline">
                   {isListening ? 'Listening...' : 'Raise Hand'}
                 </span>
@@ -1699,15 +1819,19 @@ export function LiveClassroom({
               <button
                 type="button"
                 onClick={handleReplayCurrentSlide}
-                className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[11px] font-semibold transition-colors shadow-sm shrink-0"
+                className={`font-ui flex items-center gap-1 px-2.5 sm:px-3 py-1.5 landscape:py-0.5 rounded-full border text-xs landscape:text-[11px] font-semibold m3-spring active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-[#161E35] hover:bg-indigo-900/50 text-slate-200 border-indigo-800/60'
+                    : 'bg-white hover:bg-indigo-50 text-[#0F172A] border-indigo-200'
+                }`}
                 title="Replay voice explanation for this slide"
               >
-                <Volume2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-cyan-400" />
+                <Volume2 className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
                 <span className="hidden md:inline">Replay</span>
               </button>
             </div>
 
-            {/* Center: Inline Ask Question / Doubt Input Bar (Spans remaining space smoothly without breaking into multi-line) */}
+            {/* Center: Inline Ask Question / Doubt Input Bar with Neural Glow */}
             <form 
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1717,18 +1841,23 @@ export function LiveClassroom({
                 }
                 submitQuestion(e);
               }} 
-              className="flex-1 min-w-[60px] xs:min-w-[80px] max-w-xs sm:max-w-md relative flex items-center mx-0.5 sm:mx-1.5"
+              className="flex-1 min-w-[70px] xs:min-w-[90px] max-w-xs sm:max-w-md relative flex items-center mx-0.5 sm:mx-1.5"
             >
+              {(isAskFocused || isAnsweringDoubt || isSpeaking) && (
+                <div className="pointer-events-none absolute -inset-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500 opacity-50 blur-sm animate-neural-breathe" />
+              )}
               <input 
                 type="text"
                 value={askText}
                 onFocus={(e) => {
+                  setIsAskFocused(true);
                   if (isDemo && !currentUser) {
                     e.preventDefault();
                     e.target.blur();
                     triggerDemoRestriction();
                   }
                 }}
+                onBlur={() => setIsAskFocused(false)}
                 onClick={(e) => {
                   if (isDemo && !currentUser) {
                     e.preventDefault();
@@ -1750,7 +1879,11 @@ export function LiveClassroom({
                 }}
                 placeholder={isStoryteller ? "Ask about the story..." : "Ask doubt about slide..."}
                 disabled={isAnsweringDoubt}
-                className="w-full h-7 sm:h-8 landscape:h-7 bg-slate-800/90 hover:bg-slate-800 focus:bg-slate-800 border border-slate-700 focus:border-indigo-500 rounded-full pl-2.5 pr-7 text-xs text-white placeholder-slate-400 focus:outline-none transition-all shadow-inner disabled:opacity-50"
+                className={`relative w-full h-8 sm:h-9 landscape:h-7 border rounded-full pl-3 pr-8 text-xs focus:outline-none transition-all shadow-inner disabled:opacity-50 ${
+                  isDarkMode
+                    ? 'bg-[#161E35] hover:bg-[#1b2540] focus:bg-[#1b2540] border-indigo-800/70 focus:border-cyan-400 text-white placeholder-slate-400'
+                    : 'bg-white hover:bg-[#F8FAFF] focus:bg-white border-indigo-200 focus:border-indigo-500 text-[#0F172A] placeholder-slate-500'
+                }`}
               />
               <button 
                 type="submit" 
@@ -1761,7 +1894,7 @@ export function LiveClassroom({
                   }
                 }}
                 disabled={(!askText.trim() && !(isDemo && !currentUser)) || isAnsweringDoubt}
-                className="absolute right-0.5 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 text-white rounded-full transition-colors cursor-pointer shrink-0"
+                className="relative z-10 absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 sm:w-7 sm:h-7 landscape:w-5.5 landscape:h-5.5 flex items-center justify-center bg-[#0F172A] dark:bg-indigo-600 hover:bg-indigo-600 disabled:opacity-40 text-white rounded-full m3-spring active:scale-95 transition-all cursor-pointer shrink-0"
                 title="Send Question"
               >
                 {isAnsweringDoubt ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
@@ -1770,7 +1903,7 @@ export function LiveClassroom({
 
             {/* Right: Slide Step Navigation & CTAs */}
             <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-              {/* Next Slide button: Only shown once current slide narration is completely finished and teacher is NOT speaking */}
+              {/* Next Slide button */}
               {!isSpeaking && isSlideNarrationComplete && currentStepIndex < timeline.length - 1 && !isQuizActive && (
                 <motion.button
                   type="button"
@@ -1784,7 +1917,7 @@ export function LiveClassroom({
                     ]
                   }}
                   transition={{ repeat: Infinity, duration: 1.4, ease: "easeInOut" }}
-                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 text-slate-950 font-black text-xs landscape:text-[11px] shadow-md ring-1 ring-cyan-200 cursor-pointer shrink-0"
+                  className="font-ui flex items-center gap-1 px-2.5 sm:px-3 py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 text-slate-950 font-bold text-xs landscape:text-[11px] shadow-md ring-1 ring-cyan-200 cursor-pointer shrink-0 m3-spring active:scale-95"
                   title="Advance to next slide"
                 >
                   <Sparkles className="w-3 h-3 fill-current text-amber-200" />
@@ -1813,7 +1946,7 @@ export function LiveClassroom({
                       ]
                     }}
                     transition={{ repeat: Infinity, duration: 1.3, ease: "easeInOut" }}
-                    className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-pink-500 to-indigo-500 hover:from-amber-300 hover:to-indigo-400 text-slate-950 font-black text-xs landscape:text-[11px] shadow-md ring-1 ring-amber-300 cursor-pointer shrink-0"
+                    className="font-ui flex items-center gap-1 px-2.5 sm:px-3 py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-amber-400 via-pink-500 to-indigo-500 hover:from-amber-300 hover:to-indigo-400 text-slate-950 font-bold text-xs landscape:text-[11px] shadow-md ring-1 ring-amber-300 cursor-pointer shrink-0 m3-spring active:scale-95"
                     title="Play 60s Beat the Bot rapid-fire trivia to unlock 2 free AI Searches!"
                   >
                     <Zap className="w-3 h-3 fill-current text-slate-950" />
@@ -1837,7 +1970,7 @@ export function LiveClassroom({
                       ]
                     }}
                     transition={{ repeat: Infinity, duration: 1.2, ease: "easeInOut" }}
-                    className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 text-slate-950 font-black text-xs landscape:text-[11px] shadow-md ring-1 ring-cyan-200 cursor-pointer shrink-0"
+                    className="font-ui flex items-center gap-1 px-2.5 sm:px-3 py-1.5 landscape:py-0.5 rounded-full bg-gradient-to-r from-cyan-400 via-sky-400 to-indigo-500 hover:from-cyan-300 hover:to-indigo-400 text-slate-950 font-bold text-xs landscape:text-[11px] shadow-md ring-1 ring-cyan-200 cursor-pointer shrink-0 m3-spring active:scale-95"
                     title="Lesson complete! Take assessment questions related to this lesson"
                   >
                     <Award className="w-3.5 h-3.5 fill-current text-indigo-950" />
@@ -1853,26 +1986,36 @@ export function LiveClassroom({
                 <button
                   type="button"
                   onClick={() => setIsQuizActive(false)}
-                  className="flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 landscape:py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs landscape:text-[11px] border border-slate-700 shadow-sm transition-all active:scale-95 shrink-0"
+                  className={`font-ui flex items-center gap-1 px-2.5 sm:px-3 py-1.5 landscape:py-0.5 rounded-full font-semibold text-xs landscape:text-[11px] border shadow-sm m3-spring active:scale-95 transition-all shrink-0 cursor-pointer ${
+                    isDarkMode
+                      ? 'bg-[#161E35] hover:bg-indigo-900/50 text-white border-indigo-800/60'
+                      : 'bg-white hover:bg-indigo-50 text-[#0F172A] border-indigo-200'
+                  }`}
                   title="Return to review blackboard slides"
                 >
-                  <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+                  <BookOpen className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
                   <span className="hidden sm:inline">Slides</span>
                 </button>
               )}
 
               {/* Slide Counter Pill */}
-              <div className="flex items-center bg-slate-800 rounded-full p-0.5 border border-slate-700 shadow-sm shrink-0">
+              <div className={`flex items-center rounded-full p-0.5 border shadow-sm shrink-0 ${
+                isDarkMode
+                  ? 'bg-[#161E35] border-indigo-800/60'
+                  : 'bg-white border-indigo-200'
+              }`}>
                 <button
                   type="button"
                   onClick={handlePrevStep}
                   disabled={currentStepIndex <= 0 || isSpeaking}
-                  className="p-1 sm:p-1.5 rounded-full hover:bg-slate-700 disabled:opacity-30 text-white transition-colors"
+                  className={`p-1 sm:p-1.5 rounded-full disabled:opacity-30 transition-colors cursor-pointer ${
+                    isDarkMode ? 'hover:bg-slate-700 text-white' : 'hover:bg-indigo-50 text-[#0F172A]'
+                  }`}
                   title={isSpeaking ? "Narration in progress..." : "Previous Slide"}
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 text-amber-300 font-mono whitespace-nowrap">
+                <span className="text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 text-indigo-600 dark:text-amber-300 font-mono whitespace-nowrap">
                   {currentStepIndex + 1}/{Math.max(1, timeline.length)}
                 </span>
                 <button
@@ -1888,14 +2031,16 @@ export function LiveClassroom({
                     }
                   }}
                   disabled={isSpeaking}
-                  className={`p-1 sm:p-1.5 rounded-full transition-all ${
+                  className={`p-1 sm:p-1.5 rounded-full transition-all cursor-pointer ${
                     isSpeaking 
                       ? 'opacity-40 cursor-not-allowed hover:bg-transparent'
                       : currentStepIndex >= timeline.length - 1 && !isQuizActive
                       ? 'bg-cyan-400 text-slate-950 shadow-[0_0_10px_rgba(34,211,238,0.9)] animate-pulse ring-1 ring-cyan-200'
                       : isSlideNarrationComplete && currentStepIndex < timeline.length - 1
                       ? 'bg-cyan-400 text-slate-950 shadow-[0_0_10px_rgba(34,211,238,0.9)] ring-1 ring-cyan-200'
-                      : 'hover:bg-slate-700 disabled:opacity-30 text-white'
+                      : isDarkMode
+                      ? 'hover:bg-slate-700 disabled:opacity-30 text-white'
+                      : 'hover:bg-indigo-50 disabled:opacity-30 text-[#0F172A]'
                   }`}
                   title={isSpeaking ? "Narration in progress..." : (currentStepIndex >= timeline.length - 1 ? "Advance to Lesson Quiz" : "Next Slide")}
                 >

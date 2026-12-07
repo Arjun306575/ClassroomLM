@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://classroomlm.ai.studio/sitemap.xml
+Sitemap: https://ais-pre-o5zo7aao3dyawsyyljkuuj-192252459123.asia-southeast1.run.app/sitemap.xml

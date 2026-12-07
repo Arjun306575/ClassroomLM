@@ -118,7 +118,7 @@ export default function IntroAnimation({ onComplete, isDarkMode }: { onComplete:
                   transition={{ type: "spring", bounce: 0.5, duration: 0.6 }}
                   className="w-40 h-40 relative z-20"
                 >
-                  <img src="/logo512.svg" alt="ClassroomLM Logo" className="w-full h-full drop-shadow-2xl" />
+                  <img src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png" alt="ClassroomLM Logo" className="w-full h-full rounded-3xl object-cover drop-shadow-2xl" />
                 </motion.div>
               )}
             </AnimatePresence>

@@ -134,6 +134,31 @@ export function TeacherMascot2D({
 
   return (
     <div className="relative flex flex-col items-center justify-end select-none w-full max-w-[200px] h-full pb-2">
+      {/* Breathing Neural Glow & Organic Waveform Aura */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-x-2 bottom-4 top-2 rounded-full blur-2xl pointer-events-none transition-all duration-500 ${
+          isSpeaking
+            ? 'opacity-90 scale-110 bg-[radial-gradient(circle,rgba(56,189,248,0.45)_0%,rgba(99,102,241,0.35)_50%,rgba(139,92,246,0.22)_85%,transparent_100%)] animate-neural-breathe'
+            : 'opacity-45 scale-95 bg-[radial-gradient(circle,rgba(56,189,248,0.2)_0%,rgba(99,102,241,0.15)_60%,transparent_100%)]'
+        }`}
+      />
+
+      {isSpeaking && (
+        <div className="absolute -bottom-1 flex items-end gap-1 h-4 z-20 pointer-events-none" aria-hidden="true">
+          {[0, 1, 2, 3, 4].map((bar) => (
+            <span
+              key={bar}
+              className="w-1 rounded-full bg-gradient-to-t from-indigo-400 via-cyan-300 to-white animate-neural-wave"
+              style={{
+                height: `${10 + ((bar % 3) * 4)}px`,
+                animationDelay: `${bar * 120}ms`,
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* Gentle Floating Levitation */}
       <motion.div
         animate={{

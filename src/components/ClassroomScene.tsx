@@ -589,8 +589,8 @@ export default function ClassroomScene({
           transition={{ repeat: Infinity, duration: 4, ease: "easeInOut" }}
           className="relative z-10"
         >
-          <div className="relative w-28 h-28 bg-indigo-600/20 rounded-full flex items-center justify-center border-2 border-indigo-400 mb-6 shadow-[0_0_30px_rgba(99,102,241,0.3)]">
-            <GraduationCap className="w-14 h-14 text-indigo-400" />
+          <div className="relative w-28 h-28 bg-indigo-600/20 rounded-3xl flex items-center justify-center border-2 border-indigo-400/50 mb-6 shadow-[0_0_30px_rgba(99,102,241,0.3)] p-2">
+            <img src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png" alt="ClassroomLM Logo" className="w-full h-full rounded-2xl object-cover" />
             <div className="absolute -top-1 -right-1 w-4 h-4 bg-yellow-400 rounded-full animate-ping" />
             <div className="absolute -bottom-1 -left-1 w-4 h-4 bg-teal-400 rounded-full animate-bounce" />
           </div>

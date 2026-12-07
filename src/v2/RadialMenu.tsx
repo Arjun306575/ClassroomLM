@@ -263,24 +263,26 @@ export function RadialMenu({
                   }}
                   transition={{ 
                     type: 'spring', 
-                    damping: 20, 
-                    stiffness: 300, 
+                    damping: 18, 
+                    stiffness: 320, 
                     delay: idx * 0.035 
                   }}
                   className="absolute bottom-0 right-0 flex flex-col items-center justify-center pointer-events-auto"
                 >
-                  {/* Circular Radial Petal Button */}
+                  {/* Circular Radial Petal Button (min 48px target) */}
                   <button
                     type="button"
                     onClick={item.onClick}
-                    className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr ${item.gradient} ${item.shadow} border-2 ${item.border} flex items-center justify-center text-white active:scale-90 hover:scale-110 transition-all duration-200 shadow-xl group relative`}
+                    className={`font-ui min-w-[48px] min-h-[48px] w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-gradient-to-tr ${item.gradient} ${item.shadow} border-2 ${item.border} flex items-center justify-center text-white active:scale-90 hover:scale-110 transition-all m3-spring duration-300 shadow-xl group relative`}
                     title={`${item.label} · ${item.subtitle}`}
                     aria-label={item.label}
                   >
                     {item.icon}
 
-                    {/* Desktop Hover Tooltip Tag: sleek, compact, strictly centered above petal */}
-                    <span className="hidden md:group-hover:flex absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-slate-900/95 text-white border border-white/10 text-[11px] font-bold whitespace-nowrap shadow-xl pointer-events-none z-50">
+                    {/* Desktop Hover Tooltip Tag */}
+                    <span className={`hidden md:group-hover:flex absolute -top-9 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full font-ui text-[11px] font-semibold whitespace-nowrap shadow-xl pointer-events-none z-50 border ${
+                      isDarkMode ? 'bg-[#0F172A]/95 text-[#F8FAFF] border-indigo-400/25' : 'bg-[#0F172A] text-[#F8FAFF] border-indigo-500/30'
+                    }`}>
                       {item.label}
                     </span>
                   </button>
@@ -294,14 +296,17 @@ export function RadialMenu({
         <AnimatePresence>
           {isOpen && showMagicSubmenu && (
             <motion.div
-              initial={{ opacity: 0, y: 10, scale: 0.9 }}
+              initial={{ opacity: 0, y: 12, scale: 0.9 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.9 }}
-              className={`absolute bottom-[130px] sm:bottom-[150px] right-0 p-2 rounded-2xl border shadow-2xl flex flex-col gap-1.5 min-w-[170px] backdrop-blur-xl z-50 ${
-                isDarkMode ? 'bg-slate-900/95 border-blue-500/40 text-white' : 'bg-white/95 border-blue-200 text-slate-800'
+              exit={{ opacity: 0, y: 12, scale: 0.9 }}
+              transition={{ type: 'spring', damping: 22, stiffness: 320 }}
+              className={`absolute bottom-[132px] sm:bottom-[154px] right-0 p-2.5 rounded-[28px] border shadow-2xl flex flex-col gap-1.5 min-w-[205px] backdrop-blur-xl z-50 ${
+                isDarkMode
+                  ? 'bg-[#0F172A]/95 border-indigo-400/30 text-[#F8FAFF]'
+                  : 'bg-[#F8FAFF]/98 border-indigo-200 text-[#0F172A]'
               }`}
             >
-              <div className="px-3 py-1 text-[10px] font-black text-blue-400 uppercase tracking-wider border-b border-white/10 flex items-center gap-1">
+              <div className="font-ui px-3 py-1 text-[10px] font-semibold text-indigo-500 dark:text-cyan-300 uppercase tracking-[0.04em] border-b border-indigo-200/50 dark:border-white/10 flex items-center gap-1.5">
                 <Sparkles className="w-3 h-3 text-cyan-400" />
                 Magic Lens Action
               </div>
@@ -314,16 +319,16 @@ export function RadialMenu({
                   setShowMagicSubmenu(false);
                   onOpenMagicLensCamera();
                 }}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isDarkMode ? 'hover:bg-slate-800 text-white' : 'hover:bg-slate-100 text-slate-800'
+                className={`font-ui min-h-[48px] flex items-center gap-2.5 px-3 py-2 m3-morph-chip text-xs font-semibold transition-all m3-spring text-left active:scale-95 ${
+                  isDarkMode ? 'hover:bg-[#161E35] text-white' : 'hover:bg-[#EEF2FF] text-[#0F172A]'
                 }`}
               >
-                <div className="w-7 h-7 rounded-lg bg-blue-500/20 flex items-center justify-center text-blue-400">
+                <div className="w-8 h-8 rounded-[12px] bg-indigo-500/20 flex items-center justify-center text-indigo-500 dark:text-cyan-300 shrink-0">
                   <Camera className="w-4 h-4" />
                 </div>
                 <div>
                   <div>Open Camera</div>
-                  <div className="text-[10px] text-slate-400 font-normal">HDR Tap-to-Focus</div>
+                  <div className={`text-[10px] font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>HDR Tap-to-Focus</div>
                 </div>
               </button>
 
@@ -335,53 +340,47 @@ export function RadialMenu({
                   setShowMagicSubmenu(false);
                   onOpenMagicLensUpload();
                 }}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold transition-all text-left ${
-                  isDarkMode ? 'hover:bg-slate-800 text-white' : 'hover:bg-slate-100 text-slate-800'
+                className={`font-ui min-h-[48px] flex items-center gap-2.5 px-3 py-2 m3-morph-chip text-xs font-semibold transition-all m3-spring text-left active:scale-95 ${
+                  isDarkMode ? 'hover:bg-[#161E35] text-white' : 'hover:bg-[#EEF2FF] text-[#0F172A]'
                 }`}
               >
-                <div className="w-7 h-7 rounded-lg bg-emerald-500/20 flex items-center justify-center text-emerald-400">
+                <div className="w-8 h-8 rounded-[12px] bg-emerald-500/20 flex items-center justify-center text-emerald-500 dark:text-emerald-300 shrink-0">
                   <ImageIcon className="w-4 h-4" />
                 </div>
                 <div>
                   <div>Upload Photo</div>
-                  <div className="text-[10px] text-slate-400 font-normal">From Device Gallery</div>
+                  <div className={`text-[10px] font-sans font-normal ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>From Device Gallery</div>
                 </div>
               </button>
             </motion.div>
           )}
         </AnimatePresence>
 
-        {/* Main Expand Button with Gorgeous Iridescent Glow & Cosmic Glass Styling */}
+        {/* Main Expand Button with Breathing Neural Glow */}
         <button
           type="button"
           onClick={handleToggle}
-          className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full p-[2.5px] transition-all duration-300 hover:scale-110 active:scale-95 group shadow-[0_10px_35px_rgba(99,102,241,0.5),_0_0_24px_rgba(56,189,248,0.4)] hover:shadow-[0_15px_50px_rgba(168,85,247,0.8),_0_0_36px_rgba(34,211,238,0.7)]"
+          className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full p-[2.5px] transition-all m3-spring duration-300 hover:scale-110 active:scale-95 group shadow-[0_10px_35px_rgba(99,102,241,0.45),_0_0_24px_rgba(56,189,248,0.35)] hover:shadow-[0_15px_50px_rgba(139,92,246,0.7),_0_0_36px_rgba(34,211,238,0.65)]"
           style={{
-            background: 'linear-gradient(135deg, #38BDF8 0%, #818CF8 30%, #C084FC 60%, #F472B6 100%)',
+            background: 'linear-gradient(135deg, #38BDF8 0%, #6366F1 45%, #8B5CF6 75%, #C084FC 100%)',
           }}
           title={isOpen ? "Close Quick Menu" : "ClassroomLM AI Tools (Magic Lens, AI Search, Free Calculator)"}
         >
-          {/* Luminous Multi-Color Outer Pulse Ring */}
-          <div className="absolute -inset-1.5 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-fuchsia-500 opacity-40 group-hover:opacity-75 blur-md animate-pulse transition-opacity duration-300 pointer-events-none" />
+          {/* Breathing Neural Halo */}
+          <div className="absolute -inset-2 rounded-full bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500 opacity-45 group-hover:opacity-80 blur-md animate-neural-breathe transition-opacity duration-300 pointer-events-none" />
 
-          {/* Inner Disc with Deep Cosmic Glass, Specular Reflections & Ambient Flare */}
-          <div className="relative w-full h-full rounded-full bg-gradient-to-b from-[#0f172a] via-[#090d16] to-[#04060a] flex items-center justify-center overflow-hidden border border-white/25 shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),_inset_0_-2px_6px_rgba(0,0,0,0.8),_inset_0_0_20px_rgba(99,102,241,0.3)] backdrop-blur-xl group-hover:border-white/40 transition-all duration-300">
-            {/* Ambient Nebula Radial Shimmer */}
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(99,102,241,0.4),rgba(217,70,239,0.22)_45%,transparent_70%)] pointer-events-none group-hover:scale-125 transition-transform duration-500" />
-
-            {/* Specular Curved Glass Reflection Sheen */}
+          {/* Inner Disc */}
+          <div className="relative w-full h-full rounded-full bg-gradient-to-b from-[#0F172A] via-[#090F20] to-[#050812] flex items-center justify-center overflow-hidden border border-white/25 shadow-[inset_0_2px_4px_rgba(255,255,255,0.35),_inset_0_-2px_6px_rgba(0,0,0,0.8),_inset_0_0_20px_rgba(99,102,241,0.35)] backdrop-blur-xl group-hover:border-white/40 transition-all duration-300">
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,rgba(99,102,241,0.42),rgba(139,92,246,0.24)_45%,transparent_70%)] pointer-events-none group-hover:scale-125 transition-transform duration-500" />
             <div className="absolute top-0 inset-x-0 h-1/2 bg-gradient-to-b from-white/25 via-white/5 to-transparent rounded-t-full pointer-events-none" />
+            <div className="absolute w-9 h-9 rounded-full bg-cyan-400/25 blur-md pointer-events-none group-hover:bg-cyan-400/40 transition-colors" />
 
-            {/* Luminous Core Bloom behind Spark */}
-            <div className="absolute w-9 h-9 rounded-full bg-cyan-400/20 blur-md pointer-events-none group-hover:bg-cyan-400/35 transition-colors" />
-
-            {/* Spark Icon with Rotation & Spring Transition */}
             <motion.div
               animate={{ 
                 rotate: isOpen ? 45 : 0,
                 scale: isOpen ? 0.95 : 1
               }}
-              transition={{ type: 'spring', damping: 15, stiffness: 220 }}
+              transition={{ type: 'spring', damping: 16, stiffness: 260 }}
               className="relative z-10 flex items-center justify-center"
             >
               {isOpen ? (

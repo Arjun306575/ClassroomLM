@@ -2436,6 +2436,47 @@ app.post("/api/tts", async (req, res) => {
   }
 });
 
+const DEFAULT_PUBLIC_ORIGIN = "https://ais-pre-o5zo7aao3dyawsyyljkuuj-192252459123.asia-southeast1.run.app";
+const DEFAULT_PUBLIC_HOST = "ais-pre-o5zo7aao3dyawsyyljkuuj-192252459123.asia-southeast1.run.app";
+
+function resolvePublicOrigin(req: express.Request): { origin: string; host: string } {
+  const forwardedHost = (req.headers["x-forwarded-host"] as string | undefined)?.split(",")[0]?.trim();
+  const rawHost = forwardedHost || req.get("host") || "";
+  const protoHeader = (req.headers["x-forwarded-proto"] as string | undefined)?.split(",")[0]?.trim();
+
+  if (
+    rawHost &&
+    !rawHost.startsWith("localhost") &&
+    !rawHost.startsWith("127.0.0.1") &&
+    !rawHost.startsWith("0.0.0.0")
+  ) {
+    const proto = protoHeader || "https";
+    return { origin: `${proto}://${rawHost}`, host: rawHost };
+  }
+
+  const envUrl = process.env.APP_URL?.trim().replace(/\/+$/, "");
+  if (envUrl) {
+    try {
+      const parsed = new URL(envUrl);
+      return { origin: envUrl, host: parsed.host };
+    } catch {
+      // ignore invalid APP_URL
+    }
+  }
+
+  return { origin: DEFAULT_PUBLIC_ORIGIN, host: DEFAULT_PUBLIC_HOST };
+}
+
+function injectLiveOgOrigin(html: string, req: express.Request): string {
+  const { origin, host } = resolvePublicOrigin(req);
+  if (origin === DEFAULT_PUBLIC_ORIGIN) return html;
+  return html
+    .split(DEFAULT_PUBLIC_ORIGIN)
+    .join(origin)
+    .split(DEFAULT_PUBLIC_HOST)
+    .join(host);
+}
+
 // Setup dev server or static file serving
 async function startServer() {
   if (process.env.NODE_ENV !== "production") {
@@ -2443,12 +2484,45 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: "spa",
     });
+
+    app.get("*", async (req, res, next) => {
+      const accept = req.headers.accept || "";
+      const isHtmlRoute =
+        !req.path.startsWith("/api") &&
+        !req.path.startsWith("/@") &&
+        !req.path.startsWith("/src/") &&
+        !req.path.startsWith("/node_modules/") &&
+        !path.extname(req.path) &&
+        (req.path === "/" || accept.includes("text/html") || accept === "*/*");
+
+      if (!isHtmlRoute) {
+        return next();
+      }
+
+      try {
+        const indexPath = path.join(process.cwd(), "index.html");
+        const rawHtml = fs.readFileSync(indexPath, "utf8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const finalHtml = injectLiveOgOrigin(transformed, req);
+        res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).send(finalHtml);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { index: false }));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      const indexPath = path.join(distPath, "index.html");
+      try {
+        const rawHtml = fs.readFileSync(indexPath, "utf8");
+        const finalHtml = injectLiveOgOrigin(rawHtml, req);
+        res.status(200).set({ "Content-Type": "text/html; charset=utf-8" }).send(finalHtml);
+      } catch {
+        res.sendFile(indexPath);
+      }
     });
   }
 

@@ -15,7 +15,7 @@ function factorial(n: number): number {
   if (Math.abs(n - rounded) < 1e-9) n = rounded;
   if (!Number.isInteger(n)) return NaN;
   if (n === 0 || n === 1) return 1;
-  if (n > 170) return Infinity; // Prevents overflow loop & thread freeze
+  if (n > 170) return Infinity;
   let res = 1;
   for (let i = 2; i <= n; i++) {
     res *= i;
@@ -34,7 +34,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
     .replace(/π/g, "MathPI")
     .replace(/e(?![a-zA-Z0-9_])/g, "MathE");
 
-  // Tokenize
   const tokens: Array<{ type: 'NUM' | 'FUNC' | 'POST_OP' | 'OP'; val: any }> = [];
   let i = 0;
 
@@ -88,7 +87,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
     i++;
   }
 
-  // Insert implicit multiplication: e.g. 5(, )5, )(, 5sin, )sin, 5pi, 5!2
   const expanded: typeof tokens = [];
   for (let j = 0; j < tokens.length; j++) {
     const curr = tokens[j];
@@ -103,7 +101,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
     expanded.push(curr);
   }
 
-  // Auto-balance open parentheses
   let openParenCount = 0;
   for (const t of expanded) {
     if (t.type === "OP" && t.val === "(") openParenCount++;
@@ -113,7 +110,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
     expanded.push({ type: "OP", val: ")" });
   }
 
-  // Shunting-Yard to convert Infix to RPN (Reverse Polish Notation)
   const outputQueue: typeof tokens = [];
   const opStack: typeof tokens = [];
 
@@ -160,11 +156,10 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
         }
       } else {
         let opVal = tok.val;
-        // Distinguish unary minus (NEG) from binary subtraction
         if (opVal === "-" && (!prev || (prev.type === "OP" && prev.val !== ")"))) {
           opVal = "NEG";
         } else if (opVal === "+" && (!prev || (prev.type === "OP" && prev.val !== ")"))) {
-          continue; // Unary plus is a no-op
+          continue;
         }
 
         while (
@@ -185,7 +180,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
     if (top.val !== "(") outputQueue.push(top);
   }
 
-  // Evaluate RPN Stack
   const stack: number[] = [];
   for (const item of outputQueue) {
     if (item.type === "NUM") {
@@ -256,7 +250,6 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
           case "-": stack.push(a - b); break;
           case "*": stack.push(a * b); break;
           case "/": {
-            // Strict division by zero detection
             if (b === 0 || Math.abs(b) < 1e-15) {
               return "Cannot divide by zero";
             }
@@ -278,17 +271,14 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
   return rounded.toString();
 }
 
-// Live preview helper: safely evaluates current or prefix expression while user is typing
 function getLivePreview(expr: string, isRad: boolean): string {
   if (!expr || !expr.trim()) return "0";
 
-  // Check direct evaluation first
   const direct = evaluateMath(expr, isRad);
   if (direct !== "Error" && direct !== "Math Error") {
     return direct;
   }
 
-  // Strip trailing operators/functions if user is mid-typing (e.g. "5 +", "5 ÷", "sin(")
   let trimmed = expr.trim();
   while (/[+\-*/^÷×−(,]$/.test(trimmed)) {
     trimmed = trimmed.replace(/[+\-*/^÷×−(,]$/, '').trim();
@@ -307,14 +297,12 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
   const [expression, setExpression] = useState("");
   const [result, setResult] = useState("0");
   const [justCalculated, setJustCalculated] = useState(false);
-  // Session-only in-memory history: strictly never saved to Saved Content or Firestore
   const [history, setHistory] = useState<Array<{ expr: string; res: string }>>([]);
   const [isRad, setIsRad] = useState(false);
   const [isScientific, setIsScientific] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Update live preview when expression changes
   useEffect(() => {
     if (!expression) {
       setResult("0");
@@ -325,20 +313,16 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
   }, [expression, isRad]);
 
   const handleInput = (val: string) => {
-    // If previous calculation just finished with =
     if (justCalculated) {
       setJustCalculated(false);
-      // If previous result was an error or division by zero, start completely fresh
       if (result === "Cannot divide by zero" || result === "Error" || result === "Math Error" || result === "Undefined") {
         setExpression(val);
         return;
       }
-      // If user presses an operator or power/factorial/percent, chain off previous result!
       if (['+', '−', '×', '÷', '^', '%', '!'].includes(val)) {
         setExpression(expression + val);
         return;
       }
-      // If user typed a new number or function, start a brand new calculation
       setExpression(val);
       return;
     }
@@ -365,7 +349,6 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
     });
   };
 
-  // Toggle +/- on the trailing number
   const handleToggleSign = () => {
     setExpression(prev => {
       if (!prev) return "-";
@@ -385,8 +368,6 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
     setResult(finalRes);
     setJustCalculated(true);
     if (finalRes !== "Error" && finalRes !== "Math Error" && finalRes !== "Cannot divide by zero" && finalRes !== "Undefined") {
-      // History is stored in React memory only for this session.
-      // Strict rule: NEVER saved in Saved Content or Firestore!
       setHistory(prev => [{ expr: expression, res: finalRes }, ...prev.slice(0, 24)]);
       setExpression(finalRes);
     }
@@ -398,7 +379,6 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
     setTimeout(() => setCopied(false), 1500);
   };
 
-  // Keyboard navigation support for desktop students
   useEffect(() => {
     if (!isOpen) return;
 
@@ -439,385 +419,374 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, expression, isRad, justCalculated, result]);
 
-  if (!isOpen) return null;
-
   const isErrorState = result === "Cannot divide by zero" || result === "Error" || result === "Math Error" || result === "Undefined";
+
+  const numberKeyCls = `min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base sm:text-lg font-mono font-semibold active:scale-95 transition-all m3-spring border ${
+    isDarkMode
+      ? 'bg-[#161E35] hover:bg-[#1E2949] border-indigo-400/15 text-[#F8FAFF] shadow-sm'
+      : 'bg-[#F8FAFF] hover:bg-[#EEF2FF] active:bg-indigo-100 border-indigo-200/80 text-[#0F172A] shadow-sm'
+  }`;
+
+  const operatorKeyCls = `min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-lg sm:text-xl font-ui font-semibold active:scale-95 transition-all m3-spring border ${
+    isDarkMode
+      ? 'bg-indigo-500/20 hover:bg-indigo-500/35 border-indigo-400/30 text-indigo-200 shadow-sm'
+      : 'bg-[#0F172A] hover:bg-indigo-950 border-slate-800 text-[#F8FAFF] shadow-md shadow-indigo-950/15'
+  }`;
 
   return (
     <AnimatePresence>
-      <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-md select-none"
-        onClick={onClose}
-      >
-        <motion.div 
-          initial={{ scale: 0.92, y: 20 }}
-          animate={{ scale: 1, y: 0 }}
-          exit={{ scale: 0.92, y: 20 }}
-          transition={{ type: 'spring', damping: 25, stiffness: 350 }}
-          onClick={(e) => e.stopPropagation()}
-          className={`w-full max-w-md sm:max-w-lg rounded-3xl p-4 sm:p-6 shadow-2xl border flex flex-col gap-3.5 sm:gap-4 relative overflow-hidden transition-colors ${
-            isDarkMode 
-              ? 'bg-slate-900/98 border-emerald-500/40 text-white shadow-[0_0_50px_rgba(16,185,129,0.25)]' 
-              : 'bg-white border-2 border-slate-200 text-slate-900 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.2)]'
-          }`}
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[130] flex items-center justify-center p-2 sm:p-4 bg-slate-950/75 backdrop-blur-md select-none"
+          onClick={onClose}
         >
-          {/* Top Rainbow Accent Strip */}
-          <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-cyan-400" />
+          <motion.div
+            initial={{ scale: 0.92, y: 20 }}
+            animate={{ scale: 1, y: 0 }}
+            exit={{ scale: 0.92, y: 20 }}
+            transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full max-w-[410px] sm:max-w-lg max-h-[94dvh] sm:max-h-[90dvh] rounded-[28px] sm:rounded-[32px] shadow-2xl border flex flex-col relative overflow-hidden transition-colors ${
+              isDarkMode
+                ? 'bg-[#0F172A]/98 border-indigo-400/30 text-[#F8FAFF] shadow-[0_0_55px_rgba(99,102,241,0.28)]'
+                : 'bg-[#F8FAFF] border-indigo-200/90 text-[#0F172A] shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)]'
+            }`}
+          >
+            {/* Ambient Neural Glow Accent */}
+            <div className="absolute -top-20 right-0 w-56 h-56 rounded-full bg-gradient-to-br from-cyan-400/20 via-indigo-500/20 to-violet-500/20 blur-3xl pointer-events-none animate-neural-breathe" />
+            <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500" />
 
-          {/* Header */}
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 flex items-center justify-center text-white font-black shadow-md shadow-emerald-500/30 shrink-0">
-                <CalcIcon className="w-5 h-5 text-white" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className={`font-black text-base sm:text-lg tracking-tight ${isDarkMode ? 'text-white' : 'text-slate-900'}`}>
-                    Smart Calculator
-                  </h3>
-                  <span className={`text-[10px] font-black px-2 py-0.5 rounded-full border flex items-center gap-1 ${
-                    isDarkMode ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                  }`}>
-                    <Sparkles className="w-3 h-3 text-emerald-500" />
-                    FREE · 0 CREDITS
-                  </span>
+            {/* Pinned Header - Always Visible & Accessible on Small Mobile Screens */}
+            <div className="flex items-center justify-between gap-2 px-3.5 sm:px-6 pt-3 pb-2.5 sm:pt-4 sm:pb-3 shrink-0 relative z-10 border-b border-indigo-200/50 dark:border-white/10">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[16px] bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
+                  <CalcIcon className="w-5 h-5 text-white" />
                 </div>
-                <p className={`text-[10px] sm:text-[11px] font-medium ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                  Free of credits · Session only · Not saved to Saved Content
-                </p>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h3 className={`font-display font-extrabold text-base sm:text-lg tracking-[-0.03em] leading-[1.1] truncate ${isDarkMode ? 'text-[#F8FAFF]' : 'text-[#0F172A]'}`}>
+                      Smart Calculator
+                    </h3>
+                    <span className={`font-ui text-[10px] font-semibold tracking-[0.02em] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shrink-0 ${
+                      isDarkMode
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30'
+                        : 'bg-[#EEF2FF] text-indigo-800 border-indigo-200'
+                    }`}>
+                      <Sparkles className="w-3 h-3 text-cyan-500" />
+                      FREE · 0⚡
+                    </span>
+                  </div>
+                  <p className={`font-sans text-[10px] sm:text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Session-only · Never saved to Saved Content
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setShowHistory(!showHistory)}
+                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-all m3-spring active:scale-95 ${
+                    showHistory
+                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/30'
+                      : isDarkMode
+                      ? 'bg-[#161E35] border-white/10 text-slate-300 hover:text-white hover:bg-slate-800'
+                      : 'bg-[#EEF2FF] hover:bg-indigo-100 border-indigo-200/80 text-[#0F172A]'
+                  }`}
+                  title="Session History (In-Memory Only)"
+                  aria-label="Toggle session history"
+                >
+                  <History className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full transition-all m3-spring active:scale-95 border flex items-center justify-center ${
+                    isDarkMode
+                      ? 'bg-[#161E35] hover:bg-rose-500/20 border-white/10 text-slate-300 hover:text-rose-300'
+                      : 'bg-[#F1F5F9] hover:bg-rose-50 border-slate-200 text-[#0F172A] hover:text-rose-700'
+                  }`}
+                  title="Close Calculator"
+                  aria-label="Close calculator"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              {/* History Toggle */}
-              <button
-                type="button"
-                onClick={() => setShowHistory(!showHistory)}
-                className={`p-2 rounded-xl border transition-all ${
-                  showHistory 
-                    ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 border-emerald-500/40 shadow-sm' 
-                    : isDarkMode 
-                    ? 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white' 
-                    : 'bg-slate-100 hover:bg-slate-200 border-slate-300 text-slate-700'
-                }`}
-                title="Session History (In-Memory Only)"
-              >
-                <History className="w-4 h-4" />
-              </button>
+            {/* Scrollable Body - Prevents ANY Cutoff on Small Phones & Mobile Landscape */}
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-3.5 pt-2.5 sm:px-5 sm:pb-5 sm:pt-3.5 flex flex-col gap-2.5 sm:gap-3.5 relative z-10">
 
-              {/* Close Button */}
-              <button 
-                type="button"
-                onClick={onClose}
-                className={`p-2 rounded-xl transition-all border ${
-                  isDarkMode 
-                    ? 'hover:bg-slate-800 border-transparent text-slate-400 hover:text-white' 
-                    : 'hover:bg-slate-100 border-transparent text-slate-600 hover:text-slate-900'
-                }`}
-                title="Close Calculator"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Calculator Screen / Display - Fresh OLED Curved Display */}
-          <div className={`p-4 rounded-2xl border flex flex-col justify-end min-h-[112px] shadow-inner relative overflow-hidden transition-colors ${
-            isDarkMode 
-              ? 'bg-[#080d18] border-emerald-500/30 shadow-[inset_0_2px_16px_rgba(0,0,0,0.8)]' 
-              : 'bg-slate-100 border-2 border-slate-300/80 shadow-[inset_0_2px_8px_rgba(0,0,0,0.06)]'
-          }`}>
-            {/* Subtle OLED grid line scan effect */}
-            <div className="absolute inset-0 opacity-[0.03] pointer-events-none bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:12px_12px]" />
-
-            {/* Expression line */}
-            <div className={`text-right text-xs sm:text-sm font-mono font-semibold overflow-x-auto whitespace-nowrap scrollbar-none mb-1.5 ${
-              isDarkMode ? 'text-slate-400' : 'text-slate-600'
-            }`}>
-              {expression || "0"}
-            </div>
-
-            {/* Current Result line */}
-            <div className="flex items-center justify-between gap-2 z-10">
-              <button
-                type="button"
-                onClick={handleCopy}
-                className={`p-1.5 px-2.5 rounded-lg border text-xs flex items-center gap-1.5 transition-all font-bold active:scale-95 ${
-                  copied 
-                    ? 'bg-emerald-500/25 text-emerald-400 border-emerald-500/50 shadow-[0_0_10px_rgba(16,185,129,0.4)]' 
-                    : isDarkMode 
-                    ? 'bg-slate-900/90 border-slate-800 text-slate-300 hover:text-white' 
-                    : 'bg-white hover:bg-slate-50 border-2 border-slate-300 text-slate-800 shadow-sm'
-                }`}
-                title="Copy result"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                <span className="text-[10px] font-bold">{copied ? "Copied" : "Copy"}</span>
-              </button>
-
-              <div className={`text-right font-black font-mono tracking-tight overflow-x-auto whitespace-nowrap scrollbar-none transition-colors ${
-                isErrorState
-                  ? 'text-rose-500 text-base sm:text-lg'
-                  : isDarkMode
-                  ? 'text-emerald-400 text-2xl sm:text-3xl drop-shadow-[0_0_10px_rgba(16,185,129,0.35)]'
-                  : 'text-emerald-700 text-2xl sm:text-3xl'
+              {/* Display Screen */}
+              <div className={`p-3 sm:p-4 rounded-[24px] border flex flex-col justify-end min-h-[84px] sm:min-h-[104px] shadow-inner relative overflow-hidden shrink-0 transition-colors ${
+                isDarkMode
+                  ? 'bg-[#070B16] border-indigo-400/25 shadow-[inset_0_2px_18px_rgba(0,0,0,0.85)]'
+                  : 'bg-[#EEF2FF] border-indigo-200/80 shadow-[inset_0_2px_8px_rgba(79,70,229,0.06)]'
               }`}>
-                {result}
-              </div>
-            </div>
-          </div>
+                <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:12px_12px]" />
 
-          {/* Session History Drawer (In-Memory Only) */}
-          <AnimatePresence>
-            {showHistory && (
-              <motion.div 
-                initial={{ height: 0, opacity: 0 }}
-                animate={{ height: 'auto', opacity: 1 }}
-                exit={{ height: 0, opacity: 0 }}
-                className={`overflow-hidden rounded-2xl border p-3 flex flex-col gap-2 max-h-40 overflow-y-auto text-xs ${
-                  isDarkMode ? 'bg-slate-950/95 border-slate-800' : 'bg-slate-50 border-2 border-slate-200 shadow-sm'
-                }`}
-              >
-                <div className="flex justify-between items-center pb-1 border-b border-slate-200 dark:border-slate-800">
-                  <span className={`font-bold text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>Session History (In-Memory Only)</span>
-                  {history.length > 0 && (
-                    <button 
-                      type="button"
-                      onClick={() => setHistory([])}
-                      className="text-[10px] text-rose-500 hover:underline flex items-center gap-0.5 font-bold"
-                    >
-                      <RotateCcw className="w-3 h-3" /> Clear
-                    </button>
-                  )}
+                <div className={`text-right text-xs sm:text-sm font-mono font-medium overflow-x-auto whitespace-nowrap scrollbar-none mb-1 ${
+                  isDarkMode ? 'text-slate-400' : 'text-slate-600'
+                }`}>
+                  {expression || "0"}
                 </div>
-                {history.length === 0 ? (
-                  <p className={`text-center py-2 text-[11px] ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`}>No calculations in this session yet</p>
-                ) : (
-                  history.map((h, i) => (
-                    <div 
-                      key={i}
-                      onClick={() => {
-                        setExpression(h.res);
-                        setResult(h.res);
-                      }}
-                      className={`flex justify-between items-center p-1.5 rounded-lg cursor-pointer font-mono transition-colors ${
-                        isDarkMode ? 'hover:bg-emerald-500/10' : 'hover:bg-emerald-50 bg-white border border-slate-200'
-                      }`}
-                      title="Click to use result"
-                    >
-                      <span className={`truncate max-w-[60%] ${isDarkMode ? 'text-slate-400' : 'text-slate-700'}`}>{h.expr} =</span>
-                      <span className={`font-bold ${isDarkMode ? 'text-emerald-400' : 'text-emerald-700'}`}>{h.res}</span>
-                    </div>
-                  ))
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
 
-          {/* Scientific vs Standard Mode Selector */}
-          <div className="flex justify-between items-center text-xs">
-            <div className={`flex items-center gap-1 p-1 rounded-xl border ${isDarkMode ? 'bg-slate-800/40 border-white/10' : 'bg-slate-200/90 border border-slate-300'}`}>
-              <button
-                type="button"
-                onClick={() => setIsRad(false)}
-                className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] transition-all ${
-                  !isRad ? 'bg-emerald-600 text-white shadow-sm' : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-slate-950 font-bold'
-                }`}
-              >
-                DEG
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsRad(true)}
-                className={`px-2.5 py-0.5 rounded-lg font-black text-[10px] transition-all ${
-                  isRad ? 'bg-emerald-600 text-white shadow-sm' : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-slate-950 font-bold'
-                }`}
-              >
-                RAD
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setIsScientific(!isScientific)}
-              className={`text-[11px] font-bold px-3 py-1 rounded-xl border transition-all ${
-                isScientific 
-                  ? isDarkMode ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-cyan-100 hover:bg-cyan-200 text-cyan-950 border-2 border-cyan-400 font-black shadow-sm'
-                  : isDarkMode ? 'bg-slate-800 border-slate-700 text-slate-400' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-2 border-slate-300 font-bold'
-              }`}
-            >
-              {isScientific ? 'Scientific Mode' : 'Standard Mode'}
-            </button>
-          </div>
-
-          {/* Keypad Grid with Dedicated High-Contrast Tray */}
-          <div className={`flex flex-col gap-2 p-2 sm:p-2.5 rounded-3xl border ${
-            isDarkMode ? 'bg-slate-950/50 border-white/5' : 'bg-slate-100/90 border-2 border-slate-200/90 shadow-[inset_0_2px_4px_rgba(0,0,0,0.04)]'
-          }`}>
-            {/* Scientific Function Row */}
-            {isScientific && (
-              <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                {[
-                  { label: 'sin', val: 'sin(' },
-                  { label: 'cos', val: 'cos(' },
-                  { label: 'tan', val: 'tan(' },
-                  { label: '√', val: 'sqrt(' },
-                  { label: 'xʸ', val: '^' },
-                  { label: 'ln', val: 'ln(' },
-                  { label: 'log', val: 'log(' },
-                  { label: 'π', val: 'π' },
-                  { label: 'e', val: 'e' },
-                  { label: 'x!', val: '!' },
-                ].map((btn, idx) => (
+                <div className="flex items-center justify-between gap-2 z-10">
                   <button
-                    key={idx}
                     type="button"
-                    onClick={() => handleInput(btn.val)}
-                    className={`py-2 rounded-xl text-xs font-black transition-all border active:scale-95 ${
-                      isDarkMode 
-                        ? 'bg-slate-800/80 hover:bg-slate-700 border-slate-700 text-cyan-300' 
-                        : 'bg-cyan-50 hover:bg-cyan-100 active:bg-cyan-200 border-2 border-cyan-300 text-cyan-950 font-black shadow-sm'
+                    onClick={handleCopy}
+                    className={`font-ui min-h-[36px] px-3 py-1 rounded-full border text-xs flex items-center gap-1.5 transition-all m3-spring font-semibold active:scale-95 shrink-0 ${
+                      copied
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                        : isDarkMode
+                        ? 'bg-[#161E35] border-white/10 text-slate-200 hover:bg-slate-800'
+                        : 'bg-[#F8FAFF] hover:bg-white border-indigo-200 text-[#0F172A] shadow-sm'
+                    }`}
+                    title="Copy result"
+                  >
+                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span className="text-[11px]">{copied ? "Copied" : "Copy"}</span>
+                  </button>
+
+                  <div className={`text-right font-bold font-mono tabular-nums tracking-tight overflow-x-auto whitespace-nowrap scrollbar-none transition-colors ${
+                    isErrorState
+                      ? 'text-rose-500 text-sm sm:text-base'
+                      : isDarkMode
+                      ? 'text-cyan-300 text-2xl sm:text-3xl drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]'
+                      : 'text-[#0F172A] text-2xl sm:text-3xl'
+                  }`}>
+                    {result}
+                  </div>
+                </div>
+              </div>
+
+              {/* Session History Drawer (In-Memory Only) */}
+              <AnimatePresence>
+                {showHistory && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className={`overflow-hidden rounded-[22px] border p-3 flex flex-col gap-2 max-h-36 overflow-y-auto text-xs shrink-0 ${
+                      isDarkMode ? 'bg-[#070B16] border-indigo-500/20' : 'bg-[#F1F5F9] border-indigo-200/80 shadow-sm'
                     }`}
                   >
-                    {btn.label}
+                    <div className="flex justify-between items-center pb-1 border-b border-indigo-200/60 dark:border-slate-800">
+                      <span className={`font-ui font-semibold text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>Session History (In-Memory Only)</span>
+                      {history.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setHistory([])}
+                          className="font-ui text-[11px] text-rose-500 hover:underline flex items-center gap-0.5 font-semibold"
+                        >
+                          <RotateCcw className="w-3 h-3" /> Clear
+                        </button>
+                      )}
+                    </div>
+                    {history.length === 0 ? (
+                      <p className={`font-sans text-center py-2 text-[11px] ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`}>No calculations in this session yet</p>
+                    ) : (
+                      history.map((h, i) => (
+                        <div
+                          key={i}
+                          onClick={() => {
+                            setExpression(h.res);
+                            setResult(h.res);
+                          }}
+                          className={`flex justify-between items-center p-2 rounded-[14px] cursor-pointer font-mono transition-colors ${
+                            isDarkMode ? 'hover:bg-indigo-500/15' : 'hover:bg-[#EEF2FF] bg-[#F8FAFF] border border-indigo-100'
+                          }`}
+                          title="Click to use result"
+                        >
+                          <span className={`truncate max-w-[60%] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>{h.expr} =</span>
+                          <span className={`font-bold ${isDarkMode ? 'text-cyan-300' : 'text-[#0F172A]'}`}>{h.res}</span>
+                        </div>
+                      ))
+                    )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {/* Scientific vs Standard Mode Selector */}
+              <div className="flex justify-between items-center gap-2 text-xs shrink-0">
+                <div className={`flex items-center gap-1 p-1 rounded-full border ${
+                  isDarkMode ? 'bg-[#161E35] border-white/10' : 'bg-[#EEF2FF] border-indigo-200/80'
+                }`}>
+                  <button
+                    type="button"
+                    onClick={() => setIsRad(false)}
+                    className={`font-ui min-h-[34px] px-3 py-1 rounded-full font-semibold text-[11px] transition-all m3-spring ${
+                      !isRad
+                        ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
+                        : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    DEG
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setIsRad(true)}
+                    className={`font-ui min-h-[34px] px-3 py-1 rounded-full font-semibold text-[11px] transition-all m3-spring ${
+                      isRad
+                        ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
+                        : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
+                    }`}
+                  >
+                    RAD
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setIsScientific(!isScientific)}
+                  className={`font-ui min-h-[38px] text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all m3-spring active:scale-95 ${
+                    isScientific
+                      ? isDarkMode
+                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35'
+                        : 'bg-[#EEF2FF] hover:bg-indigo-100 text-indigo-900 border-indigo-300 shadow-sm'
+                      : isDarkMode
+                      ? 'bg-[#161E35] border-white/10 text-slate-300'
+                      : 'bg-[#F1F5F9] hover:bg-slate-200 text-[#0F172A] border-slate-300'
+                  }`}
+                >
+                  {isScientific ? 'Scientific Mode' : 'Standard Mode'}
+                </button>
               </div>
-            )}
 
-            {/* Standard Keypad - High Contrast and Distinct in Both Modes */}
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
-              {/* Row 1 */}
-              <button
-                type="button"
-                onClick={handleClear}
-                className={`py-3 sm:py-3.5 rounded-2xl text-sm font-black active:scale-95 transition-all border ${
-                  isDarkMode 
-                    ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-300 border-rose-500/40' 
-                    : 'bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white border-2 border-rose-700 shadow-md shadow-rose-600/30'
-                }`}
-                title="Clear (C)"
-              >
-                AC
-              </button>
-              <button
-                type="button"
-                onClick={handleBackspace}
-                className={`py-3 sm:py-3.5 rounded-2xl text-sm font-black border active:scale-95 transition-all flex items-center justify-center ${
-                  isDarkMode 
-                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' 
-                    : 'bg-slate-200 hover:bg-slate-300 active:bg-slate-400 border-2 border-slate-400/80 text-slate-950 shadow-sm'
-                }`}
-                title="Backspace (⌫)"
-              >
-                <Delete className="w-4 h-4 stroke-[2.5]" />
-              </button>
-              <button
-                type="button"
-                onClick={handleToggleSign}
-                className={`py-3 sm:py-3.5 rounded-2xl text-sm font-black border active:scale-95 transition-all ${
-                  isDarkMode 
-                    ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200' 
-                    : 'bg-slate-200 hover:bg-slate-300 active:bg-slate-400 border-2 border-slate-400/80 text-slate-950 shadow-sm'
-                }`}
-                title="Toggle Sign (+/-)"
-              >
-                ±
-              </button>
-              <button 
-                type="button" 
-                onClick={() => handleInput('÷')} 
-                className={`py-3 sm:py-3.5 rounded-2xl text-lg font-black active:scale-95 transition-all border ${
-                  isDarkMode 
-                    ? 'bg-indigo-600/30 hover:bg-indigo-600/40 active:bg-indigo-600/50 text-indigo-200 border-indigo-500/40 shadow-sm' 
-                    : 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border-2 border-indigo-700 shadow-md shadow-indigo-600/30'
-                }`}
-                title="Divide (/)"
-              >
-                ÷
-              </button>
+              {/* Keypad Grid inside M3 Tonal Tray */}
+              <div className={`flex flex-col gap-2 p-2.5 sm:p-3 rounded-[26px] border shrink-0 ${
+                isDarkMode
+                  ? 'bg-[#070B16]/80 border-white/10'
+                  : 'bg-[#EEF2FF]/90 border-indigo-200/80 shadow-[inset_0_2px_6px_rgba(79,70,229,0.05)]'
+              }`}>
+                {isScientific && (
+                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+                    {[
+                      { label: 'sin', val: 'sin(' },
+                      { label: 'cos', val: 'cos(' },
+                      { label: 'tan', val: 'tan(' },
+                      { label: '√', val: 'sqrt(' },
+                      { label: 'xʸ', val: '^' },
+                      { label: 'ln', val: 'ln(' },
+                      { label: 'log', val: 'log(' },
+                      { label: 'π', val: 'π' },
+                      { label: 'e', val: 'e' },
+                      { label: 'x!', val: '!' },
+                    ].map((btn, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleInput(btn.val)}
+                        className={`min-h-[42px] h-[42px] sm:h-11 rounded-[14px] hover:rounded-[10px] text-xs font-ui font-semibold transition-all m3-spring border active:scale-95 ${
+                          isDarkMode
+                            ? 'bg-[#161E35] hover:bg-indigo-950/90 border-indigo-400/20 text-cyan-300'
+                            : 'bg-[#F8FAFF] hover:bg-indigo-100 active:bg-indigo-200 border-indigo-200/80 text-indigo-900 shadow-sm'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
-              {/* Row 2 */}
-              <button type="button" onClick={() => handleInput('7')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>7</button>
-              <button type="button" onClick={() => handleInput('8')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>8</button>
-              <button type="button" onClick={() => handleInput('9')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>9</button>
-              <button 
-                type="button" 
-                onClick={() => handleInput('×')} 
-                className={`py-3 sm:py-3.5 rounded-2xl text-lg font-black active:scale-95 transition-all border ${
-                  isDarkMode 
-                    ? 'bg-indigo-600/30 hover:bg-indigo-600/40 active:bg-indigo-600/50 text-indigo-200 border-indigo-500/40 shadow-sm' 
-                    : 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border-2 border-indigo-700 shadow-md shadow-indigo-600/30'
-                }`}
-                title="Multiply (*)"
-              >
-                ×
-              </button>
+                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  {/* Row 1 */}
+                  <button
+                    type="button"
+                    onClick={handleClear}
+                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-sm font-ui font-bold active:scale-95 transition-all m3-spring border ${
+                      isDarkMode
+                        ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 border-rose-400/40'
+                        : 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-md shadow-rose-600/25'
+                    }`}
+                    title="Clear (C)"
+                  >
+                    AC
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleBackspace}
+                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-sm font-ui font-semibold border active:scale-95 transition-all m3-spring flex items-center justify-center ${
+                      isDarkMode
+                        ? 'bg-[#1E293B] hover:bg-slate-700 border-white/10 text-slate-200'
+                        : 'bg-[#F1F5F9] hover:bg-slate-200 border-slate-300 text-[#0F172A] shadow-sm'
+                    }`}
+                    title="Backspace (⌫)"
+                  >
+                    <Delete className="w-4 h-4 stroke-[2.25]" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleToggleSign}
+                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base font-ui font-semibold border active:scale-95 transition-all m3-spring ${
+                      isDarkMode
+                        ? 'bg-[#1E293B] hover:bg-slate-700 border-white/10 text-slate-200'
+                        : 'bg-[#F1F5F9] hover:bg-slate-200 border-slate-300 text-[#0F172A] shadow-sm'
+                    }`}
+                    title="Toggle Sign (+/-)"
+                  >
+                    ±
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleInput('÷')}
+                    className={operatorKeyCls}
+                    title="Divide (/)"
+                  >
+                    ÷
+                  </button>
 
-              {/* Row 3 */}
-              <button type="button" onClick={() => handleInput('4')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>4</button>
-              <button type="button" onClick={() => handleInput('5')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>5</button>
-              <button type="button" onClick={() => handleInput('6')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>6</button>
-              <button 
-                type="button" 
-                onClick={() => handleInput('−')} 
-                className={`py-3 sm:py-3.5 rounded-2xl text-lg font-black active:scale-95 transition-all border ${
-                  isDarkMode 
-                    ? 'bg-indigo-600/30 hover:bg-indigo-600/40 active:bg-indigo-600/50 text-indigo-200 border-indigo-500/40 shadow-sm' 
-                    : 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border-2 border-indigo-700 shadow-md shadow-indigo-600/30'
-                }`}
-                title="Subtract (-)"
-              >
-                −
-              </button>
+                  {/* Row 2 */}
+                  <button type="button" onClick={() => handleInput('7')} className={numberKeyCls}>7</button>
+                  <button type="button" onClick={() => handleInput('8')} className={numberKeyCls}>8</button>
+                  <button type="button" onClick={() => handleInput('9')} className={numberKeyCls}>9</button>
+                  <button type="button" onClick={() => handleInput('×')} className={operatorKeyCls} title="Multiply (*)">×</button>
 
-              {/* Row 4 */}
-              <button type="button" onClick={() => handleInput('1')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>1</button>
-              <button type="button" onClick={() => handleInput('2')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>2</button>
-              <button type="button" onClick={() => handleInput('3')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>3</button>
-              <button 
-                type="button" 
-                onClick={() => handleInput('+')} 
-                className={`py-3 sm:py-3.5 rounded-2xl text-lg font-black active:scale-95 transition-all border ${
-                  isDarkMode 
-                    ? 'bg-indigo-600/30 hover:bg-indigo-600/40 active:bg-indigo-600/50 text-indigo-200 border-indigo-500/40 shadow-sm' 
-                    : 'bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white border-2 border-indigo-700 shadow-md shadow-indigo-600/30'
-                }`}
-                title="Add (+)"
-              >
-                +
-              </button>
+                  {/* Row 3 */}
+                  <button type="button" onClick={() => handleInput('4')} className={numberKeyCls}>4</button>
+                  <button type="button" onClick={() => handleInput('5')} className={numberKeyCls}>5</button>
+                  <button type="button" onClick={() => handleInput('6')} className={numberKeyCls}>6</button>
+                  <button type="button" onClick={() => handleInput('−')} className={operatorKeyCls} title="Subtract (-)">−</button>
 
-              {/* Row 5 */}
-              <button type="button" onClick={() => handleInput('0')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>0</button>
-              <button type="button" onClick={() => handleInput('.')} className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${isDarkMode ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-white font-bold' : 'bg-white hover:bg-slate-50 active:bg-slate-100 border-2 border-slate-300/90 text-slate-950 font-black shadow-[0_2px_4px_rgba(0,0,0,0.06)]'}`}>.</button>
-              <button
-                type="button"
-                onClick={handleEquals}
-                className="py-3 sm:py-3.5 rounded-2xl text-base font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white shadow-md shadow-emerald-600/30 transition-all border-2 border-emerald-700 dark:border-emerald-400/50"
-                title="Equals (Enter)"
-              >
-                =
-              </button>
-              <button 
-                type="button" 
-                onClick={() => handleInput('%')} 
-                className={`py-3 sm:py-3.5 rounded-2xl text-base border active:scale-95 transition-all ${
-                  isDarkMode 
-                    ? 'bg-slate-800/90 hover:bg-slate-700 border-slate-700 text-amber-300 font-bold' 
-                    : 'bg-amber-100 hover:bg-amber-200 active:bg-amber-300 border-2 border-amber-400/90 text-amber-950 font-black shadow-sm'
-                }`}
-                title="Percentage (%)"
-              >
-                %
-              </button>
+                  {/* Row 4 */}
+                  <button type="button" onClick={() => handleInput('1')} className={numberKeyCls}>1</button>
+                  <button type="button" onClick={() => handleInput('2')} className={numberKeyCls}>2</button>
+                  <button type="button" onClick={() => handleInput('3')} className={numberKeyCls}>3</button>
+                  <button type="button" onClick={() => handleInput('+')} className={operatorKeyCls} title="Add (+)">+</button>
+
+                  {/* Row 5 */}
+                  <button type="button" onClick={() => handleInput('0')} className={numberKeyCls}>0</button>
+                  <button type="button" onClick={() => handleInput('.')} className={numberKeyCls}>.</button>
+                  <button
+                    type="button"
+                    onClick={handleEquals}
+                    className="min-h-[48px] h-12 sm:h-[52px] rounded-full text-lg font-ui font-bold bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 active:scale-95 text-white shadow-lg shadow-indigo-600/30 transition-all m3-spring border border-white/25"
+                    title="Equals (Enter)"
+                  >
+                    =
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleInput('%')}
+                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base font-ui font-semibold border active:scale-95 transition-all m3-spring ${
+                      isDarkMode
+                        ? 'bg-violet-500/20 hover:bg-violet-500/30 border-violet-400/30 text-violet-200'
+                        : 'bg-[#F1F5F9] hover:bg-indigo-100 border-indigo-200 text-indigo-900 shadow-sm'
+                    }`}
+                    title="Percentage (%)"
+                  >
+                    %
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
+          </motion.div>
         </motion.div>
-      </motion.div>
+      )}
     </AnimatePresence>
   );
 }
