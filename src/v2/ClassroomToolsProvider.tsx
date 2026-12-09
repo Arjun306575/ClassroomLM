@@ -13,6 +13,7 @@ import { SmartCalculator } from './SmartCalculator';
 import { CameraCapture } from './CameraCapture';
 import { MagicLensCrop } from './MagicLensCrop';
 import { MermaidDiagram } from './MermaidDiagram';
+import { AnswerSizeSlider, type AnswerSize } from './AnswerSizeSlider';
 
 interface ClassroomToolsContextValue {
   isAnyToolModalOpen: boolean;
@@ -57,6 +58,7 @@ export function ClassroomToolsProvider({
   // AI Search State
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchAnswerSize, setSearchAnswerSize] = useState<AnswerSize>('medium');
   const [searchState, setSearchState] = useState<'idle' | 'generating' | 'result'>('idle');
   const [searchResult, setSearchResult] = useState('');
   const [isSearchFullScreen, setIsSearchFullScreen] = useState(false);
@@ -65,6 +67,7 @@ export function ClassroomToolsProvider({
   // Magic Lens State
   const [isMagicPickerOpen, setIsMagicPickerOpen] = useState(false);
   const [magicLensState, setMagicLensState] = useState<'idle' | 'camera' | 'crop' | 'processing' | 'result'>('idle');
+  const [magicAnswerSize, setMagicAnswerSize] = useState<AnswerSize>('medium');
   const [magicResult, setMagicResult] = useState('');
   const [magicPrompt, setMagicPrompt] = useState('');
   const [isMagicSaved, setIsMagicSaved] = useState(false);
@@ -193,7 +196,7 @@ export function ClassroomToolsProvider({
       const response = await fetch('/api/search', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ query: queryToSave }),
+        body: JSON.stringify({ query: queryToSave, answerSize: searchAnswerSize }),
       });
 
       const data = await response.json();
@@ -214,7 +217,7 @@ export function ClassroomToolsProvider({
     }
   };
 
-  const processImage = async (dataUrl: string, prompt: string) => {
+  const processImage = async (dataUrl: string, prompt: string, selectedAnswerSize?: AnswerSize) => {
     if (!currentUser) {
       openAuthModal('Sign in required to use Magic Lens visual problem solver.');
       return;
@@ -228,6 +231,7 @@ export function ClassroomToolsProvider({
     }
 
     const effectivePrompt = prompt && prompt.trim() ? prompt.trim() : 'Magic Lens Visual Question';
+    const effectiveAnswerSize = selectedAnswerSize || magicAnswerSize || 'medium';
     setMagicLensState('processing');
     setMagicPrompt(effectivePrompt);
     setIsMagicSaved(true);
@@ -244,7 +248,7 @@ export function ClassroomToolsProvider({
       const response = await fetch('/api/analyze-image', {
         method: 'POST',
         headers,
-        body: JSON.stringify({ imageBase64: dataUrl, prompt }),
+        body: JSON.stringify({ imageBase64: dataUrl, prompt, answerSize: effectiveAnswerSize }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Failed to analyze image');
@@ -392,6 +396,8 @@ export function ClassroomToolsProvider({
         <div className="fixed inset-0 z-[135]">
           <MagicLensCrop
             imageUrl={magicLensImage}
+            answerSize={magicAnswerSize}
+            onAnswerSizeChange={setMagicAnswerSize}
             onComplete={processImage}
             onClose={() => setMagicLensState('idle')}
           />
@@ -665,6 +671,13 @@ export function ClassroomToolsProvider({
                       </button>
                     </form>
                   </div>
+
+                  {/* Answer Length Slider (Short / Medium / Long) */}
+                  <AnswerSizeSlider
+                    value={searchAnswerSize}
+                    onChange={setSearchAnswerSize}
+                    isDarkMode={isDarkMode}
+                  />
 
                   <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none text-xs">
                     <span className="font-ui text-[11px] font-semibold text-slate-400 shrink-0">Quick topics:</span>

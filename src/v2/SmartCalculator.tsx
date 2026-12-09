@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { X, Sparkles, Delete, RotateCcw, Copy, Check, Calculator as CalcIcon, History } from 'lucide-react';
 
@@ -8,7 +8,13 @@ interface SmartCalculatorProps {
   isDarkMode: boolean;
 }
 
-// Factorial helper: safely computes n! in O(n) up to n=170, returns Infinity for n > 170 in O(1)
+const BINARY_OPERATORS = ['+', '−', '×', '÷', '^', '-', '*', '/'];
+
+function isBinaryOperatorChar(ch: string): boolean {
+  return BINARY_OPERATORS.includes(ch);
+}
+
+// Factorial helper: safely computes n! in O(n) up to n=170, returns Infinity for n > 170
 function factorial(n: number): number {
   if (isNaN(n) || !isFinite(n) || n < 0) return NaN;
   const rounded = Math.round(n);
@@ -24,10 +30,13 @@ function factorial(n: number): number {
 }
 
 // Robust mathematical evaluator using Shunting-Yard algorithm and RPN
-export function evaluateMath(input: string, isRad: boolean = false): string {
+export function evaluateMath(input: string, isRad: boolean = false, lastAnswer: string = '0'): string {
   if (!input || !input.trim()) return "0";
 
+  const safeAns = /^-?\d+(\.\d+)?(e[+-]?\d+)?$/i.test(lastAnswer) ? `(${lastAnswer})` : '0';
+
   const expr = input
+    .replace(/\bAns\b/g, safeAns)
     .replace(/×/g, "*")
     .replace(/÷/g, "/")
     .replace(/−/g, "-")
@@ -46,11 +55,18 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
 
     if (/\d/.test(ch) || (ch === "." && i + 1 < expr.length && /\d/.test(expr[i + 1]))) {
       let numStr = "";
+      let dotSeen = false;
       while (i < expr.length && /[\d.]/.test(expr[i])) {
+        if (expr[i] === '.') {
+          if (dotSeen) break;
+          dotSeen = true;
+        }
         numStr += expr[i];
         i++;
       }
-      tokens.push({ type: "NUM", val: parseFloat(numStr) });
+      const parsed = parseFloat(numStr);
+      if (isNaN(parsed)) return "Error";
+      tokens.push({ type: "NUM", val: parsed });
       continue;
     }
 
@@ -198,24 +214,20 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
       const rad = isRad ? a : (a * Math.PI) / 180;
       switch (item.val) {
         case "sin": {
-          if (!isRad && ((Math.abs(a) % 180 === 0))) {
-            stack.push(0);
-          } else {
-            stack.push(Math.sin(rad));
-          }
+          const val = !isRad && Math.abs(a % 180) === 0 ? 0 : Math.sin(rad);
+          stack.push(Math.abs(val) < 1e-12 ? 0 : val);
           break;
         }
         case "cos": {
-          if (!isRad && (Math.abs(a % 180) === 90)) {
-            stack.push(0);
-          } else {
-            stack.push(Math.cos(rad));
-          }
+          const val = !isRad && Math.abs(a % 180) === 90 ? 0 : Math.cos(rad);
+          stack.push(Math.abs(val) < 1e-12 ? 0 : val);
           break;
         }
         case "tan": {
-          if (!isRad && (Math.abs(a % 180) === 90)) return "Undefined";
-          stack.push(Math.tan(rad));
+          if (!isRad && Math.abs(a % 180) === 90) return "Undefined";
+          if (isRad && Math.abs(Math.cos(rad)) < 1e-12) return "Undefined";
+          const val = Math.tan(rad);
+          stack.push(Math.abs(val) < 1e-12 ? 0 : val);
           break;
         }
         case "sqrt": {
@@ -267,14 +279,15 @@ export function evaluateMath(input: string, isRad: boolean = false): string {
   const res = stack[0];
   if (res === Infinity || res === -Infinity) return "Infinity";
   if (isNaN(res)) return "Math Error";
-  const rounded = Math.round(res * 1e10) / 1e10;
-  return rounded.toString();
+  if (Math.abs(res) < 1e-12) return "0";
+  const cleaned = Number(res.toPrecision(12));
+  return cleaned.toString();
 }
 
-function getLivePreview(expr: string, isRad: boolean): string {
+function getLivePreview(expr: string, isRad: boolean, lastAnswer: string): string {
   if (!expr || !expr.trim()) return "0";
 
-  const direct = evaluateMath(expr, isRad);
+  const direct = evaluateMath(expr, isRad, lastAnswer);
   if (direct !== "Error" && direct !== "Math Error") {
     return direct;
   }
@@ -286,7 +299,7 @@ function getLivePreview(expr: string, isRad: boolean): string {
   }
 
   if (!trimmed) return "0";
-  const trimmedRes = evaluateMath(trimmed, isRad);
+  const trimmedRes = evaluateMath(trimmed, isRad, lastAnswer);
   if (trimmedRes !== "Error" && trimmedRes !== "Math Error") {
     return trimmedRes;
   }
@@ -296,82 +309,231 @@ function getLivePreview(expr: string, isRad: boolean): string {
 export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculatorProps) {
   const [expression, setExpression] = useState("");
   const [result, setResult] = useState("0");
+  const [lastAnswer, setLastAnswer] = useState("0");
   const [justCalculated, setJustCalculated] = useState(false);
   const [history, setHistory] = useState<Array<{ expr: string; res: string }>>([]);
   const [isRad, setIsRad] = useState(false);
   const [isScientific, setIsScientific] = useState(true);
   const [showHistory, setShowHistory] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [isCompactLandscape, setIsCompactLandscape] = useState(false);
+
+  // Detect short horizontal screens (e.g. rotated mobile phones / small tablets)
+  useEffect(() => {
+    const checkOrientation = () => {
+      if (typeof window === 'undefined') return;
+      const horizontalShort = window.innerWidth > window.innerHeight && window.innerHeight <= 640;
+      setIsCompactLandscape(horizontalShort);
+    };
+    checkOrientation();
+    window.addEventListener('resize', checkOrientation);
+    window.addEventListener('orientationchange', checkOrientation);
+    return () => {
+      window.removeEventListener('resize', checkOrientation);
+      window.removeEventListener('orientationchange', checkOrientation);
+    };
+  }, []);
 
   useEffect(() => {
     if (!expression) {
       setResult("0");
       return;
     }
-    const preview = getLivePreview(expression, isRad);
+    const preview = getLivePreview(expression, isRad, lastAnswer);
     setResult(preview);
-  }, [expression, isRad]);
+  }, [expression, isRad, lastAnswer]);
 
-  const handleInput = (val: string) => {
+  const isErrorState =
+    result === "Cannot divide by zero" ||
+    result === "Error" ||
+    result === "Math Error" ||
+    result === "Undefined";
+
+  const handleInput = useCallback((val: string) => {
     if (justCalculated) {
       setJustCalculated(false);
-      if (result === "Cannot divide by zero" || result === "Error" || result === "Math Error" || result === "Undefined") {
-        setExpression(val);
+      if (isErrorState) {
+        if (val === '.') {
+          setExpression('0.');
+        } else if (isBinaryOperatorChar(val) && val !== '−') {
+          setExpression('');
+        } else if (val === '%' || val === '!' || val === '^2' || val === ')') {
+          setExpression('');
+        } else {
+          setExpression(val);
+        }
         return;
       }
-      if (['+', '−', '×', '÷', '^', '%', '!'].includes(val)) {
-        setExpression(expression + val);
+
+      if (isBinaryOperatorChar(val) || val === '%' || val === '!' || val === '^2') {
+        setExpression(result + val);
         return;
       }
-      setExpression(val);
+
+      if (val === ')') {
+        setExpression(result);
+        return;
+      }
+
+      setExpression(val === '.' ? '0.' : val);
       return;
     }
 
-    setExpression(prev => prev + val);
-  };
+    setExpression((prev) => {
+      // Binary operator replacement: clicking + after − replaces − instead of stacking
+      if (isBinaryOperatorChar(val)) {
+        if (!prev) {
+          return val === '−' ? '−' : '';
+        }
+        if (prev.endsWith('(')) {
+          return val === '−' ? prev + '−' : prev;
+        }
+        const stripped = prev.replace(/[+\-×÷^−]+$/, '');
+        if (stripped.length !== prev.length) {
+          if (!stripped || stripped.endsWith('(')) {
+            return val === '−' ? stripped + '−' : prev;
+          }
+          return stripped + val;
+        }
+        return prev + val;
+      }
 
-  const handleClear = () => {
+      // Square shortcut x²
+      if (val === '^2') {
+        if (!prev || isBinaryOperatorChar(prev[prev.length - 1]) || prev.endsWith('(')) {
+          return prev;
+        }
+        return prev + '^2';
+      }
+
+      // Single decimal guard per active number token
+      if (val === '.') {
+        const tokenMatch = prev.match(/(\d*\.?\d*)$/);
+        if (tokenMatch && tokenMatch[1].includes('.')) {
+          return prev;
+        }
+        if (prev && /[)πe%!s]$/.test(prev)) {
+          return prev + '×0.';
+        }
+        if (!tokenMatch || tokenMatch[1] === '') {
+          return prev + '0.';
+        }
+        return prev + '.';
+      }
+
+      // Postfix operators % and !
+      if (val === '%' || val === '!') {
+        if (!prev || isBinaryOperatorChar(prev[prev.length - 1]) || prev.endsWith('(')) {
+          return prev;
+        }
+        return prev + val;
+      }
+
+      // Balanced closing parenthesis guard
+      if (val === ')') {
+        const opens = (prev.match(/\(/g) || []).length;
+        const closes = (prev.match(/\)/g) || []).length;
+        if (opens <= closes || !prev || isBinaryOperatorChar(prev[prev.length - 1]) || prev.endsWith('(')) {
+          return prev;
+        }
+        return prev + ')';
+      }
+
+      return prev + val;
+    });
+  }, [justCalculated, isErrorState, result]);
+
+  const handleReciprocal = useCallback(() => {
+    if (justCalculated) {
+      setJustCalculated(false);
+      if (isErrorState) {
+        setExpression('1÷(');
+      } else {
+        setExpression(`1÷(${result})`);
+      }
+      return;
+    }
+
+    setExpression((prev) => {
+      if (!prev || isBinaryOperatorChar(prev[prev.length - 1]) || prev.endsWith('(')) {
+        return prev + '1÷(';
+      }
+      const match = prev.match(/(\d+\.?\d*)$/);
+      if (match) {
+        const num = match[1];
+        return prev.slice(0, prev.length - num.length) + `(1÷${num})`;
+      }
+      return `1÷(${prev})`;
+    });
+  }, [justCalculated, isErrorState, result]);
+
+  const handleClear = useCallback(() => {
     setExpression("");
     setResult("0");
     setJustCalculated(false);
-  };
+  }, []);
 
-  const handleBackspace = () => {
+  const handleBackspace = useCallback(() => {
     if (justCalculated) {
       setJustCalculated(false);
     }
-    setExpression(prev => {
+    setExpression((prev) => {
       if (prev.length <= 1) {
         setResult("0");
         return "";
       }
+      const funcMatch = prev.match(/(sin\(|cos\(|tan\(|sqrt\(|ln\(|log\(|abs\(|Ans|\^2)$/);
+      if (funcMatch) {
+        const next = prev.slice(0, prev.length - funcMatch[1].length);
+        if (!next) setResult("0");
+        return next;
+      }
       return prev.slice(0, -1);
     });
-  };
+  }, [justCalculated]);
 
-  const handleToggleSign = () => {
-    setExpression(prev => {
-      if (!prev) return "-";
-      const match = prev.match(/(-?\d+\.?\d*)$/);
+  const handleToggleSign = useCallback(() => {
+    if (justCalculated && !isErrorState) {
+      setJustCalculated(false);
+      const toggled = result.startsWith('−') || result.startsWith('-')
+        ? result.slice(1)
+        : `−${result}`;
+      setExpression(toggled);
+      return;
+    }
+    setExpression((prev) => {
+      if (!prev) return "−";
+      const match = prev.match(/([−-]?\d+\.?\d*)$/);
       if (match) {
         const num = match[1];
-        const toggled = num.startsWith('-') ? num.slice(1) : '-' + num;
-        return prev.slice(0, prev.length - num.length) + toggled;
+        const prefix = prev.slice(0, prev.length - num.length);
+        const isNeg = num.startsWith('−') || num.startsWith('-');
+        const toggled = isNeg ? num.slice(1) : '−' + num;
+        if (!prefix || prefix.endsWith('(') || isBinaryOperatorChar(prefix[prefix.length - 1])) {
+          return prefix + toggled;
+        }
+        return prefix + `(${toggled}`;
       }
-      return prev + "(-";
+      return prev + "(−";
     });
-  };
+  }, [justCalculated, isErrorState, result]);
 
-  const handleEquals = () => {
+  const handleEquals = useCallback(() => {
     if (!expression.trim()) return;
-    const finalRes = evaluateMath(expression, isRad);
+    const finalRes = evaluateMath(expression, isRad, lastAnswer);
     setResult(finalRes);
     setJustCalculated(true);
-    if (finalRes !== "Error" && finalRes !== "Math Error" && finalRes !== "Cannot divide by zero" && finalRes !== "Undefined") {
-      setHistory(prev => [{ expr: expression, res: finalRes }, ...prev.slice(0, 24)]);
+    if (
+      finalRes !== "Error" &&
+      finalRes !== "Math Error" &&
+      finalRes !== "Cannot divide by zero" &&
+      finalRes !== "Undefined"
+    ) {
+      setLastAnswer(finalRes);
+      setHistory((prev) => [{ expr: expression, res: finalRes }, ...prev.slice(0, 24)]);
       setExpression(finalRes);
     }
-  };
+  }, [expression, isRad, lastAnswer]);
 
   const handleCopy = () => {
     navigator.clipboard.writeText(result);
@@ -417,21 +579,46 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, expression, isRad, justCalculated, result]);
+  }, [isOpen, handleInput, handleEquals, handleBackspace, handleClear, onClose]);
 
-  const isErrorState = result === "Cannot divide by zero" || result === "Error" || result === "Math Error" || result === "Undefined";
+  const stdBtnSize = isCompactLandscape
+    ? 'min-h-[34px] h-[34px] rounded-[12px] text-sm'
+    : 'min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base sm:text-lg';
 
-  const numberKeyCls = `min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base sm:text-lg font-mono font-semibold active:scale-95 transition-all m3-spring border ${
+  const sciBtnSize = isCompactLandscape
+    ? 'min-h-[30px] h-[30px] rounded-[10px] text-[11px]'
+    : 'min-h-[40px] h-[40px] sm:h-11 rounded-[14px] hover:rounded-[10px] text-xs';
+
+  const numberKeyCls = `${stdBtnSize} font-ui tabular-nums font-semibold active:scale-95 transition-all m3-spring border ${
     isDarkMode
       ? 'bg-[#161E35] hover:bg-[#1E2949] border-indigo-400/15 text-[#F8FAFF] shadow-sm'
       : 'bg-[#F8FAFF] hover:bg-[#EEF2FF] active:bg-indigo-100 border-indigo-200/80 text-[#0F172A] shadow-sm'
   }`;
 
-  const operatorKeyCls = `min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-lg sm:text-xl font-ui font-semibold active:scale-95 transition-all m3-spring border ${
+  const operatorKeyCls = `${stdBtnSize} font-ui font-semibold active:scale-95 transition-all m3-spring border ${
     isDarkMode
       ? 'bg-indigo-500/20 hover:bg-indigo-500/35 border-indigo-400/30 text-indigo-200 shadow-sm'
       : 'bg-[#0F172A] hover:bg-indigo-950 border-slate-800 text-[#F8FAFF] shadow-md shadow-indigo-950/15'
   }`;
+
+  const scientificButtons = [
+    { label: '(', val: '(', action: () => handleInput('(') },
+    { label: ')', val: ')', action: () => handleInput(')') },
+    { label: 'x²', val: '^2', action: () => handleInput('^2') },
+    { label: '1/x', val: '1/x', action: handleReciprocal },
+    { label: 'sin', val: 'sin(', action: () => handleInput('sin(') },
+    { label: 'cos', val: 'cos(', action: () => handleInput('cos(') },
+    { label: 'tan', val: 'tan(', action: () => handleInput('tan(') },
+    { label: '√', val: 'sqrt(', action: () => handleInput('sqrt(') },
+    { label: 'ln', val: 'ln(', action: () => handleInput('ln(') },
+    { label: 'log', val: 'log(', action: () => handleInput('log(') },
+    { label: 'xʸ', val: '^', action: () => handleInput('^') },
+    { label: 'Ans', val: 'Ans', action: () => handleInput('Ans') },
+    { label: 'π', val: 'π', action: () => handleInput('π') },
+    { label: 'e', val: 'e', action: () => handleInput('e') },
+    { label: 'x!', val: '!', action: () => handleInput('!') },
+    { label: '|x|', val: 'abs(', action: () => handleInput('abs(') },
+  ];
 
   return (
     <AnimatePresence>
@@ -449,7 +636,11 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
             exit={{ scale: 0.92, y: 20 }}
             transition={{ type: 'spring', damping: 24, stiffness: 320 }}
             onClick={(e) => e.stopPropagation()}
-            className={`w-full max-w-[410px] sm:max-w-lg max-h-[94dvh] sm:max-h-[90dvh] rounded-[28px] sm:rounded-[32px] shadow-2xl border flex flex-col relative overflow-hidden transition-colors ${
+            className={`w-full ${
+              isCompactLandscape
+                ? 'max-w-[96vw] max-h-[96dvh] rounded-[24px]'
+                : 'max-w-[420px] sm:max-w-lg max-h-[94dvh] sm:max-h-[90dvh] rounded-[28px] sm:rounded-[32px]'
+            } shadow-2xl border flex flex-col relative overflow-hidden transition-colors font-ui ${
               isDarkMode
                 ? 'bg-[#0F172A]/98 border-indigo-400/30 text-[#F8FAFF] shadow-[0_0_55px_rgba(99,102,241,0.28)]'
                 : 'bg-[#F8FAFF] border-indigo-200/90 text-[#0F172A] shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)]'
@@ -459,18 +650,24 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
             <div className="absolute -top-20 right-0 w-56 h-56 rounded-full bg-gradient-to-br from-cyan-400/20 via-indigo-500/20 to-violet-500/20 blur-3xl pointer-events-none animate-neural-breathe" />
             <div className="h-1.5 w-full shrink-0 bg-gradient-to-r from-cyan-400 via-indigo-500 to-violet-500" />
 
-            {/* Pinned Header - Always Visible & Accessible on Small Mobile Screens */}
-            <div className="flex items-center justify-between gap-2 px-3.5 sm:px-6 pt-3 pb-2.5 sm:pt-4 sm:pb-3 shrink-0 relative z-10 border-b border-indigo-200/50 dark:border-white/10">
+            {/* Pinned Header */}
+            <div className={`flex items-center justify-between gap-2 shrink-0 relative z-10 border-b border-indigo-200/50 dark:border-white/10 ${
+              isCompactLandscape ? 'px-4 py-1.5' : 'px-3.5 sm:px-6 pt-3 pb-2.5 sm:pt-4 sm:pb-3'
+            }`}>
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[16px] bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0">
-                  <CalcIcon className="w-5 h-5 text-white" />
+                <div className={`${
+                  isCompactLandscape ? 'w-8 h-8 rounded-[12px]' : 'w-10 h-10 sm:w-11 sm:h-11 rounded-[16px]'
+                } bg-gradient-to-tr from-indigo-600 via-blue-600 to-cyan-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/25 shrink-0`}>
+                  <CalcIcon className={isCompactLandscape ? 'w-4 h-4 text-white' : 'w-5 h-5 text-white'} />
                 </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <h3 className={`font-display font-extrabold text-base sm:text-lg tracking-[-0.03em] leading-[1.1] truncate ${isDarkMode ? 'text-[#F8FAFF]' : 'text-[#0F172A]'}`}>
+                    <h3 className={`font-display font-extrabold tracking-[-0.03em] leading-[1.1] truncate ${
+                      isCompactLandscape ? 'text-sm' : 'text-base sm:text-lg'
+                    } ${isDarkMode ? 'text-[#F8FAFF]' : 'text-[#0F172A]'}`}>
                       Smart Calculator
                     </h3>
-                    <span className={`font-ui text-[10px] font-semibold tracking-[0.02em] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shrink-0 ${
+                    <span className={`font-ui tabular-nums text-[10px] font-semibold tracking-[0.02em] px-2 py-0.5 rounded-full border inline-flex items-center gap-1 shrink-0 ${
                       isDarkMode
                         ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/30'
                         : 'bg-[#EEF2FF] text-indigo-800 border-indigo-200'
@@ -479,9 +676,11 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                       FREE · 0⚡
                     </span>
                   </div>
-                  <p className={`font-sans text-[10px] sm:text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Session-only · Never saved to Saved Content
-                  </p>
+                  {!isCompactLandscape && (
+                    <p className={`font-sans text-[10px] sm:text-[11px] truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Session-only · Never saved to Saved Content
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -489,7 +688,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                 <button
                   type="button"
                   onClick={() => setShowHistory(!showHistory)}
-                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-all m3-spring active:scale-95 ${
+                  className={`${isCompactLandscape ? 'w-8 h-8' : 'w-10 h-10 sm:w-11 sm:h-11'} rounded-full border flex items-center justify-center transition-all m3-spring active:scale-95 ${
                     showHistory
                       ? 'bg-indigo-600 text-white border-indigo-500 shadow-md shadow-indigo-500/30'
                       : isDarkMode
@@ -505,7 +704,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                 <button
                   type="button"
                   onClick={onClose}
-                  className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full transition-all m3-spring active:scale-95 border flex items-center justify-center ${
+                  className={`${isCompactLandscape ? 'w-8 h-8' : 'w-10 h-10 sm:w-11 sm:h-11'} rounded-full transition-all m3-spring active:scale-95 border flex items-center justify-center ${
                     isDarkMode
                       ? 'bg-[#161E35] hover:bg-rose-500/20 border-white/10 text-slate-300 hover:text-rose-300'
                       : 'bg-[#F1F5F9] hover:bg-rose-50 border-slate-200 text-[#0F172A] hover:text-rose-700'
@@ -513,175 +712,187 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   title="Close Calculator"
                   aria-label="Close calculator"
                 >
-                  <X className="w-5 h-5" />
+                  <X className={isCompactLandscape ? 'w-4 h-4' : 'w-5 h-5'} />
                 </button>
               </div>
             </div>
 
-            {/* Scrollable Body - Prevents ANY Cutoff on Small Phones & Mobile Landscape */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-3.5 pt-2.5 sm:px-5 sm:pb-5 sm:pt-3.5 flex flex-col gap-2.5 sm:gap-3.5 relative z-10">
-
-              {/* Display Screen */}
-              <div className={`p-3 sm:p-4 rounded-[24px] border flex flex-col justify-end min-h-[84px] sm:min-h-[104px] shadow-inner relative overflow-hidden shrink-0 transition-colors ${
-                isDarkMode
-                  ? 'bg-[#070B16] border-indigo-400/25 shadow-[inset_0_2px_18px_rgba(0,0,0,0.85)]'
-                  : 'bg-[#EEF2FF] border-indigo-200/80 shadow-[inset_0_2px_8px_rgba(79,70,229,0.06)]'
-              }`}>
-                <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:12px_12px]" />
-
-                <div className={`text-right text-xs sm:text-sm font-mono font-medium overflow-x-auto whitespace-nowrap scrollbar-none mb-1 ${
-                  isDarkMode ? 'text-slate-400' : 'text-slate-600'
+            {/* Responsive Body: Side-by-Side Split on Horizontal Small Screens, Stacked on Portrait/Desktop */}
+            <div className={
+              isCompactLandscape
+                ? 'flex-1 min-h-0 px-3 pb-2.5 pt-2 grid grid-cols-12 gap-2.5 items-stretch overflow-hidden relative z-10'
+                : 'flex-1 min-h-0 overflow-y-auto overscroll-contain px-3.5 pb-3.5 pt-2.5 sm:px-5 sm:pb-5 sm:pt-3.5 flex flex-col gap-2.5 sm:gap-3 relative z-10'
+            }>
+              {/* Left Column (Display + History + Mode Switch) in Compact Landscape, Top Stack otherwise */}
+              <div className={
+                isCompactLandscape
+                  ? 'col-span-5 flex flex-col justify-between gap-2 min-w-0 min-h-0'
+                  : 'flex flex-col gap-2.5 sm:gap-3 shrink-0'
+              }>
+                {/* Display Screen */}
+                <div className={`rounded-[22px] border flex flex-col justify-end shadow-inner relative overflow-hidden transition-colors ${
+                  isCompactLandscape ? 'p-2.5 flex-1 min-h-[82px]' : 'p-3 sm:p-4 min-h-[84px] sm:min-h-[104px] shrink-0'
+                } ${
+                  isDarkMode
+                    ? 'bg-[#070B16] border-indigo-400/25 shadow-[inset_0_2px_18px_rgba(0,0,0,0.85)]'
+                    : 'bg-[#EEF2FF] border-indigo-200/80 shadow-[inset_0_2px_8px_rgba(79,70,229,0.06)]'
                 }`}>
-                  {expression || "0"}
-                </div>
+                  <div className="absolute inset-0 opacity-[0.04] pointer-events-none bg-[radial-gradient(#6366f1_1px,transparent_1px)] [background-size:12px_12px]" />
 
-                <div className="flex items-center justify-between gap-2 z-10">
-                  <button
-                    type="button"
-                    onClick={handleCopy}
-                    className={`font-ui min-h-[36px] px-3 py-1 rounded-full border text-xs flex items-center gap-1.5 transition-all m3-spring font-semibold active:scale-95 shrink-0 ${
-                      copied
-                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
-                        : isDarkMode
-                        ? 'bg-[#161E35] border-white/10 text-slate-200 hover:bg-slate-800'
-                        : 'bg-[#F8FAFF] hover:bg-white border-indigo-200 text-[#0F172A] shadow-sm'
-                    }`}
-                    title="Copy result"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span className="text-[11px]">{copied ? "Copied" : "Copy"}</span>
-                  </button>
-
-                  <div className={`text-right font-bold font-mono tabular-nums tracking-tight overflow-x-auto whitespace-nowrap scrollbar-none transition-colors ${
-                    isErrorState
-                      ? 'text-rose-500 text-sm sm:text-base'
-                      : isDarkMode
-                      ? 'text-cyan-300 text-2xl sm:text-3xl drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]'
-                      : 'text-[#0F172A] text-2xl sm:text-3xl'
+                  <div className={`text-right text-xs sm:text-sm font-ui tabular-nums font-medium overflow-x-auto whitespace-nowrap scrollbar-none mb-1 ${
+                    isDarkMode ? 'text-slate-400' : 'text-slate-600'
                   }`}>
-                    {result}
+                    {expression || "0"}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 z-10">
+                    <button
+                      type="button"
+                      onClick={handleCopy}
+                      className={`font-ui min-h-[34px] px-2.5 py-1 rounded-full border text-xs flex items-center gap-1 transition-all m3-spring font-semibold active:scale-95 shrink-0 ${
+                        copied
+                          ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/50'
+                          : isDarkMode
+                          ? 'bg-[#161E35] border-white/10 text-slate-200 hover:bg-slate-800'
+                          : 'bg-[#F8FAFF] hover:bg-white border-indigo-200 text-[#0F172A] shadow-sm'
+                      }`}
+                      title="Copy result"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span className="text-[11px]">{copied ? "Copied" : "Copy"}</span>
+                    </button>
+
+                    <div className={`text-right font-bold font-ui tabular-nums tracking-tight overflow-x-auto whitespace-nowrap scrollbar-none transition-colors ${
+                      isErrorState
+                        ? 'text-rose-500 text-xs sm:text-base'
+                        : isCompactLandscape
+                        ? isDarkMode
+                          ? 'text-cyan-300 text-xl'
+                          : 'text-[#0F172A] text-xl'
+                        : isDarkMode
+                        ? 'text-cyan-300 text-2xl sm:text-3xl drop-shadow-[0_0_10px_rgba(34,211,238,0.3)]'
+                        : 'text-[#0F172A] text-2xl sm:text-3xl'
+                    }`}>
+                      {result}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              {/* Session History Drawer (In-Memory Only) */}
-              <AnimatePresence>
-                {showHistory && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: 'auto', opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    className={`overflow-hidden rounded-[22px] border p-3 flex flex-col gap-2 max-h-36 overflow-y-auto text-xs shrink-0 ${
-                      isDarkMode ? 'bg-[#070B16] border-indigo-500/20' : 'bg-[#F1F5F9] border-indigo-200/80 shadow-sm'
-                    }`}
-                  >
-                    <div className="flex justify-between items-center pb-1 border-b border-indigo-200/60 dark:border-slate-800">
-                      <span className={`font-ui font-semibold text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>Session History (In-Memory Only)</span>
-                      {history.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setHistory([])}
-                          className="font-ui text-[11px] text-rose-500 hover:underline flex items-center gap-0.5 font-semibold"
-                        >
-                          <RotateCcw className="w-3 h-3" /> Clear
-                        </button>
+                {/* Session History Drawer (In-Memory Only) */}
+                <AnimatePresence>
+                  {showHistory && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      className={`overflow-hidden rounded-[18px] border p-2.5 flex flex-col gap-1.5 overflow-y-auto text-xs shrink-0 ${
+                        isCompactLandscape ? 'max-h-[90px]' : 'max-h-36'
+                      } ${
+                        isDarkMode ? 'bg-[#070B16] border-indigo-500/20' : 'bg-[#F1F5F9] border-indigo-200/80 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center pb-1 border-b border-indigo-200/60 dark:border-slate-800">
+                        <span className={`font-ui font-semibold text-[11px] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>Session History</span>
+                        {history.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setHistory([])}
+                            className="font-ui text-[11px] text-rose-500 hover:underline flex items-center gap-0.5 font-semibold"
+                          >
+                            <RotateCcw className="w-3 h-3" /> Clear
+                          </button>
+                        )}
+                      </div>
+                      {history.length === 0 ? (
+                        <p className={`font-sans text-center py-1.5 text-[11px] ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`}>No calculations yet</p>
+                      ) : (
+                        history.map((h, i) => (
+                          <div
+                            key={i}
+                            onClick={() => {
+                              setExpression(h.res);
+                              setResult(h.res);
+                              setJustCalculated(false);
+                            }}
+                            className={`flex justify-between items-center p-1.5 rounded-[12px] cursor-pointer font-ui tabular-nums transition-colors ${
+                              isDarkMode ? 'hover:bg-indigo-500/15' : 'hover:bg-[#EEF2FF] bg-[#F8FAFF] border border-indigo-100'
+                            }`}
+                            title="Click to use result"
+                          >
+                            <span className={`truncate max-w-[60%] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>{h.expr} =</span>
+                            <span className={`font-bold ${isDarkMode ? 'text-cyan-300' : 'text-[#0F172A]'}`}>{h.res}</span>
+                          </div>
+                        ))
                       )}
-                    </div>
-                    {history.length === 0 ? (
-                      <p className={`font-sans text-center py-2 text-[11px] ${isDarkMode ? 'text-slate-500' : 'text-slate-600'}`}>No calculations in this session yet</p>
-                    ) : (
-                      history.map((h, i) => (
-                        <div
-                          key={i}
-                          onClick={() => {
-                            setExpression(h.res);
-                            setResult(h.res);
-                          }}
-                          className={`flex justify-between items-center p-2 rounded-[14px] cursor-pointer font-mono transition-colors ${
-                            isDarkMode ? 'hover:bg-indigo-500/15' : 'hover:bg-[#EEF2FF] bg-[#F8FAFF] border border-indigo-100'
-                          }`}
-                          title="Click to use result"
-                        >
-                          <span className={`truncate max-w-[60%] ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>{h.expr} =</span>
-                          <span className={`font-bold ${isDarkMode ? 'text-cyan-300' : 'text-[#0F172A]'}`}>{h.res}</span>
-                        </div>
-                      ))
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
 
-              {/* Scientific vs Standard Mode Selector */}
-              <div className="flex justify-between items-center gap-2 text-xs shrink-0">
-                <div className={`flex items-center gap-1 p-1 rounded-full border ${
-                  isDarkMode ? 'bg-[#161E35] border-white/10' : 'bg-[#EEF2FF] border-indigo-200/80'
-                }`}>
+                {/* Scientific vs Standard Mode Selector */}
+                <div className="flex justify-between items-center gap-1.5 text-xs shrink-0 flex-wrap">
+                  <div className={`flex items-center gap-1 p-1 rounded-full border ${
+                    isDarkMode ? 'bg-[#161E35] border-white/10' : 'bg-[#EEF2FF] border-indigo-200/80'
+                  }`}>
+                    <button
+                      type="button"
+                      onClick={() => setIsRad(false)}
+                      className={`font-ui min-h-[30px] px-2.5 py-0.5 rounded-full font-semibold text-[11px] transition-all m3-spring ${
+                        !isRad
+                          ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
+                          : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      DEG
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsRad(true)}
+                      className={`font-ui min-h-[30px] px-2.5 py-0.5 rounded-full font-semibold text-[11px] transition-all m3-spring ${
+                        isRad
+                          ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
+                          : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
+                      }`}
+                    >
+                      RAD
+                    </button>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => setIsRad(false)}
-                    className={`font-ui min-h-[34px] px-3 py-1 rounded-full font-semibold text-[11px] transition-all m3-spring ${
-                      !isRad
-                        ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
-                        : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
+                    onClick={() => setIsScientific(!isScientific)}
+                    className={`font-ui min-h-[34px] text-[11px] sm:text-xs font-semibold px-3 py-1 rounded-full border transition-all m3-spring active:scale-95 ${
+                      isScientific
+                        ? isDarkMode
+                          ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35'
+                          : 'bg-[#EEF2FF] hover:bg-indigo-100 text-indigo-900 border-indigo-300 shadow-sm'
+                        : isDarkMode
+                        ? 'bg-[#161E35] border-white/10 text-slate-300'
+                        : 'bg-[#F1F5F9] hover:bg-slate-200 text-[#0F172A] border-slate-300'
                     }`}
                   >
-                    DEG
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsRad(true)}
-                    className={`font-ui min-h-[34px] px-3 py-1 rounded-full font-semibold text-[11px] transition-all m3-spring ${
-                      isRad
-                        ? isDarkMode ? 'bg-indigo-500 text-white shadow-sm' : 'bg-[#0F172A] text-white shadow-sm'
-                        : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-700 hover:text-[#0F172A]'
-                    }`}
-                  >
-                    RAD
+                    {isScientific ? 'Scientific' : 'Standard'}
                   </button>
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setIsScientific(!isScientific)}
-                  className={`font-ui min-h-[38px] text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all m3-spring active:scale-95 ${
-                    isScientific
-                      ? isDarkMode
-                        ? 'bg-cyan-500/15 text-cyan-300 border-cyan-400/35'
-                        : 'bg-[#EEF2FF] hover:bg-indigo-100 text-indigo-900 border-indigo-300 shadow-sm'
-                      : isDarkMode
-                      ? 'bg-[#161E35] border-white/10 text-slate-300'
-                      : 'bg-[#F1F5F9] hover:bg-slate-200 text-[#0F172A] border-slate-300'
-                  }`}
-                >
-                  {isScientific ? 'Scientific Mode' : 'Standard Mode'}
-                </button>
               </div>
 
-              {/* Keypad Grid inside M3 Tonal Tray */}
-              <div className={`flex flex-col gap-2 p-2.5 sm:p-3 rounded-[26px] border shrink-0 ${
+              {/* Right Column (Keypad Grid) in Compact Landscape, Bottom Section otherwise */}
+              <div className={`${
+                isCompactLandscape
+                  ? 'col-span-7 flex flex-col justify-center gap-1 p-2 rounded-[20px]'
+                  : 'flex flex-col gap-2 p-2.5 sm:p-3 rounded-[26px] shrink-0'
+              } border ${
                 isDarkMode
                   ? 'bg-[#070B16]/80 border-white/10'
                   : 'bg-[#EEF2FF]/90 border-indigo-200/80 shadow-[inset_0_2px_6px_rgba(79,70,229,0.05)]'
               }`}>
                 {isScientific && (
-                  <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
-                    {[
-                      { label: 'sin', val: 'sin(' },
-                      { label: 'cos', val: 'cos(' },
-                      { label: 'tan', val: 'tan(' },
-                      { label: '√', val: 'sqrt(' },
-                      { label: 'xʸ', val: '^' },
-                      { label: 'ln', val: 'ln(' },
-                      { label: 'log', val: 'log(' },
-                      { label: 'π', val: 'π' },
-                      { label: 'e', val: 'e' },
-                      { label: 'x!', val: '!' },
-                    ].map((btn, idx) => (
+                  <div className={`grid ${isCompactLandscape ? 'grid-cols-8 gap-1' : 'grid-cols-4 gap-1.5 sm:gap-2'}`}>
+                    {scientificButtons.map((btn, idx) => (
                       <button
                         key={idx}
                         type="button"
-                        onClick={() => handleInput(btn.val)}
-                        className={`min-h-[42px] h-[42px] sm:h-11 rounded-[14px] hover:rounded-[10px] text-xs font-ui font-semibold transition-all m3-spring border active:scale-95 ${
+                        onClick={btn.action}
+                        className={`${sciBtnSize} font-ui tabular-nums font-semibold transition-all m3-spring border active:scale-95 ${
                           isDarkMode
                             ? 'bg-[#161E35] hover:bg-indigo-950/90 border-indigo-400/20 text-cyan-300'
                             : 'bg-[#F8FAFF] hover:bg-indigo-100 active:bg-indigo-200 border-indigo-200/80 text-indigo-900 shadow-sm'
@@ -693,12 +904,12 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   </div>
                 )}
 
-                <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                <div className={`grid grid-cols-4 ${isCompactLandscape ? 'gap-1' : 'gap-1.5 sm:gap-2'}`}>
                   {/* Row 1 */}
                   <button
                     type="button"
                     onClick={handleClear}
-                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-sm font-ui font-bold active:scale-95 transition-all m3-spring border ${
+                    className={`${stdBtnSize} font-ui font-bold active:scale-95 transition-all m3-spring border ${
                       isDarkMode
                         ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-200 border-rose-400/40'
                         : 'bg-rose-600 hover:bg-rose-700 text-white border-rose-700 shadow-md shadow-rose-600/25'
@@ -710,7 +921,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   <button
                     type="button"
                     onClick={handleBackspace}
-                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-sm font-ui font-semibold border active:scale-95 transition-all m3-spring flex items-center justify-center ${
+                    className={`${stdBtnSize} font-ui font-semibold border active:scale-95 transition-all m3-spring flex items-center justify-center ${
                       isDarkMode
                         ? 'bg-[#1E293B] hover:bg-slate-700 border-white/10 text-slate-200'
                         : 'bg-[#F1F5F9] hover:bg-slate-200 border-slate-300 text-[#0F172A] shadow-sm'
@@ -722,7 +933,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   <button
                     type="button"
                     onClick={handleToggleSign}
-                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base font-ui font-semibold border active:scale-95 transition-all m3-spring ${
+                    className={`${stdBtnSize} font-ui font-semibold border active:scale-95 transition-all m3-spring ${
                       isDarkMode
                         ? 'bg-[#1E293B] hover:bg-slate-700 border-white/10 text-slate-200'
                         : 'bg-[#F1F5F9] hover:bg-slate-200 border-slate-300 text-[#0F172A] shadow-sm'
@@ -764,7 +975,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   <button
                     type="button"
                     onClick={handleEquals}
-                    className="min-h-[48px] h-12 sm:h-[52px] rounded-full text-lg font-ui font-bold bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 active:scale-95 text-white shadow-lg shadow-indigo-600/30 transition-all m3-spring border border-white/25"
+                    className={`${stdBtnSize} rounded-full font-ui font-bold bg-gradient-to-r from-indigo-600 via-blue-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 active:scale-95 text-white shadow-lg shadow-indigo-600/30 transition-all m3-spring border border-white/25`}
                     title="Equals (Enter)"
                   >
                     =
@@ -772,7 +983,7 @@ export function SmartCalculator({ isOpen, onClose, isDarkMode }: SmartCalculator
                   <button
                     type="button"
                     onClick={() => handleInput('%')}
-                    className={`min-h-[48px] h-12 sm:h-[52px] m3-morph-chip text-base font-ui font-semibold border active:scale-95 transition-all m3-spring ${
+                    className={`${stdBtnSize} font-ui font-semibold border active:scale-95 transition-all m3-spring ${
                       isDarkMode
                         ? 'bg-violet-500/20 hover:bg-violet-500/30 border-violet-400/30 text-violet-200'
                         : 'bg-[#F1F5F9] hover:bg-indigo-100 border-indigo-200 text-indigo-900 shadow-sm'

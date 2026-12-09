@@ -72,8 +72,10 @@ export function RadialMenu({
 }: RadialMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showMagicSubmenu, setShowMagicSubmenu] = useState(false);
+  const [showRecaptchaNotice, setShowRecaptchaNotice] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const recaptchaTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const checkMobile = () => setIsMobile(typeof window !== 'undefined' && window.innerWidth < 640);
@@ -81,6 +83,34 @@ export function RadialMenu({
     window.addEventListener('resize', checkMobile);
     return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recaptchaTimerRef.current) window.clearTimeout(recaptchaTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isOpen && showRecaptchaNotice) {
+      setShowRecaptchaNotice(false);
+    }
+  }, [isOpen, showRecaptchaNotice]);
+
+  const handleRecaptchaClick = () => {
+    triggerHaptic(15);
+    if (recaptchaTimerRef.current) {
+      window.clearTimeout(recaptchaTimerRef.current);
+    }
+    setShowRecaptchaNotice((prev) => {
+      const next = !prev;
+      if (next) {
+        recaptchaTimerRef.current = window.setTimeout(() => {
+          setShowRecaptchaNotice(false);
+        }, 3600);
+      }
+      return next;
+    });
+  };
 
   // Close on Escape or click outside
   useEffect(() => {
@@ -199,17 +229,45 @@ export function RadialMenu({
               exit={{ opacity: 0, y: 8, scale: 0.95 }}
               transition={{ duration: 0.2 }}
               data-testid="main-recaptcha-badge"
-              className="absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 z-10 pointer-events-auto select-none"
+              className="absolute bottom-[calc(100%+10px)] left-1/2 -translate-x-1/2 z-10 pointer-events-auto select-none flex items-center"
             >
-              <a
-                href="https://www.google.com/recaptcha/about/"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Protected by Google reCAPTCHA"
-                aria-label="Protected by Google reCAPTCHA"
-                className={`relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full border backdrop-blur-md shadow-md transition-all duration-200 hover:scale-110 active:scale-95 ${
-                  isDarkMode 
-                    ? 'bg-slate-900/95 border-slate-700/80 text-slate-200 shadow-[0_4px_16px_rgba(0,0,0,0.4)] hover:border-blue-500/50' 
+              {/* Animated Inline Notice Expanding to the Left */}
+              <AnimatePresence>
+                {showRecaptchaNotice && (
+                  <motion.div
+                    initial={{ opacity: 0, x: 14, scale: 0.9 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: 12, scale: 0.9 }}
+                    transition={{ type: 'spring', damping: 22, stiffness: 340 }}
+                    className={`absolute right-[calc(100%+8px)] top-1/2 -translate-y-1/2 whitespace-nowrap px-3.5 py-1.5 rounded-full border shadow-xl font-ui text-xs font-medium flex items-center gap-1 backdrop-blur-md ${
+                      isDarkMode
+                        ? 'bg-[#0F172A]/95 border-indigo-400/35 text-slate-200'
+                        : 'bg-[#F8FAFF]/98 border-indigo-200 text-[#0F172A]'
+                    }`}
+                  >
+                    <span>protected by</span>
+                    <a
+                      href="https://www.google.com/recaptcha/about/"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-bold underline decoration-2 underline-offset-2 text-indigo-600 dark:text-cyan-300 hover:opacity-80 transition-opacity"
+                    >
+                      RECAPTCHA
+                    </a>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <button
+                type="button"
+                onClick={handleRecaptchaClick}
+                title="Click for reCAPTCHA notice"
+                aria-label="reCAPTCHA security notice"
+                aria-expanded={showRecaptchaNotice}
+                className={`relative group flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-full border backdrop-blur-md shadow-md transition-all duration-200 hover:scale-110 active:scale-95 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-slate-900/95 border-slate-700/80 text-slate-200 shadow-[0_4px_16px_rgba(0,0,0,0.4)] hover:border-blue-500/50'
                     : 'bg-white/95 border-slate-200/90 text-slate-800 shadow-[0_4px_16px_rgba(0,0,0,0.08)] hover:border-blue-400'
                 }`}
               >
@@ -233,10 +291,7 @@ export function RadialMenu({
                     fill="#ababab"
                   />
                 </svg>
-
-                {/* Subtle Active Indicator Dot */}
-                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 animate-pulse" />
-              </a>
+              </button>
             </motion.div>
           )}
         </AnimatePresence>

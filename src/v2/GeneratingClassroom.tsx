@@ -397,20 +397,27 @@ export function GeneratingClassroom({
             ];
           }
         } else {
+          const isStrict = persona === "Strict Academic";
+          const isExam = persona === "Exam Specialist";
           fallbackTimeline = [
             {
-              timestamp: "Slide 1: Foundations & Hook",
-              teacherGesture: "thinking",
-              spokenDialogue: `Welcome to our study of ${topic} for ${classLevel}. Let us break down the foundational principles right here on the blackboard.`,
+              timestamp: "Slide 1: Core Concept & Foundations",
+              teacherGesture: "explaining",
+              spokenDialogue: isStrict
+                ? `In this section for ${classLevel}, we establish the formal definition and foundational principles of ${topic}.`
+                : isExam
+                ? `Let us focus on the core definition and high-scoring terminology of ${topic} required for ${classLevel}.`
+                : `Let us begin with the core meaning of ${topic} and how its essential components work together for ${classLevel}.`,
               bubbleCaption: `Core Foundations of ${topic}`,
               whiteboardContent: {
                 heading: `${topic}: Core Foundations`,
                 bulletPoints: [
-                  `**Core Definition**: Essential definition and purpose of ${topic}`,
-                  `**Key Components**: Critical interacting elements designed for ${classLevel}`,
-                  "**Importance**: Why this concept is fundamental to master"
+                  `**Core Definition**: Formal definition and primary purpose of ${topic}`,
+                  `**Key Components**: Essential interacting parameters for ${classLevel}`,
+                  `**Significance**: How this foundation supports advanced problem solving`
                 ],
-                diagramType: "none",
+                diagramType: "concept_map",
+                diagramLabels: ["Definition", "Components", "Application"],
                 ...(hasVisualDiagrams ? {
                   imageUrl: `https://image.pollinations.ai/prompt/${encodeURIComponent(topic + " scientific diagram textbook style clean white background")}?width=800&height=600&nologo=true`,
                   imageCaption: `Foundations of ${topic}`
@@ -420,17 +427,21 @@ export function GeneratingClassroom({
             {
               timestamp: "Slide 2: Step-by-Step Mechanism",
               teacherGesture: "writing",
-              spokenDialogue: `Looking deeper at the mechanics of ${topic}, observe how each component directly dictates the outcome.`,
-              bubbleCaption: `Deep Dive into ${topic}`,
+              spokenDialogue: isStrict
+                ? `Observe how each variable in ${topic} governs the system transition according to the underlying law.`
+                : isExam
+                ? `Pay close attention to the intermediate steps and governing relationship of ${topic}, as method marks depend on showing each step.`
+                : `Looking step-by-step at ${topic}, notice how changing one component directly influences the final outcome.`,
+              bubbleCaption: `Step-by-step mechanism of ${topic}`,
               whiteboardContent: {
                 heading: "Step-by-Step Mechanisms",
                 bulletPoints: [
-                  "**Governing Rule**: Primary scientific law or formula in action",
-                  "**State Transitions**: Critical boundary conditions and changes",
-                  "**Common Nuance**: High-yield distinctions to remember"
+                  `**Governing Rule**: Primary law or relationship in action`,
+                  `**Step Transitions**: Critical boundary conditions and state changes`,
+                  `**Key Distinction**: Precise details needed for accuracy`
                 ],
-                diagramType: "none",
-                mathEquation: "$$\\Delta E = mc^2 \\quad \\text{or} \\quad F = ma$$",
+                diagramType: "process_flow",
+                diagramLabels: ["Initial State", "Governing Rule", "Result"],
                 ...(hasVisualDiagrams ? {
                   imageUrl: `https://image.pollinations.ai/prompt/${encodeURIComponent(topic + " structure mechanism diagram white background")}?width=800&height=600&nologo=true`,
                   imageCaption: `Mechanisms of ${topic}`
@@ -438,18 +449,19 @@ export function GeneratingClassroom({
               }
             },
             {
-              timestamp: "Slide 3: Real-World Demonstration",
+              timestamp: "Slide 3: Practical Application",
               teacherGesture: "pointing_whiteboard",
-              spokenDialogue: `Notice how ${topic} manifests in technology, nature, and everyday life. Here is the concrete proof.`,
-              bubbleCaption: `Real-World Application of ${topic}`,
+              spokenDialogue: `Here is how ${topic} applies in practical systems, standard problem cases, and observable phenomena.`,
+              bubbleCaption: `Practical applications of ${topic}`,
               whiteboardContent: {
-                heading: "Real-World Demonstrations & Cases",
+                heading: "Practical Applications & Cases",
                 bulletPoints: [
-                  "**Industrial Application**: Practical modern applications and breakthroughs",
-                  "**Observable Phenomena**: Where we see this in everyday environments",
-                  "**Case Study**: Real-world experimental evidence"
+                  `**Applied Systems**: Real-world engineering and scientific uses`,
+                  `**Worked Conditions**: Standard constraints seen in practice`,
+                  `**Case Analysis**: Concrete evidence verifying the principle`
                 ],
-                diagramType: "none",
+                diagramType: "anatomy_chart",
+                diagramLabels: ["Input", "System Behavior", "Outcome"],
                 ...(hasVisualDiagrams ? {
                   imageUrl: `https://image.pollinations.ai/prompt/${encodeURIComponent(topic + " real world experiment diagram white background")}?width=800&height=600&nologo=true`,
                   imageCaption: `Real-world application of ${topic}`
@@ -457,18 +469,19 @@ export function GeneratingClassroom({
               }
             },
             {
-              timestamp: "Slide 4: Common Pitfalls & Exam Tips",
-              teacherGesture: "celebrating",
-              spokenDialogue: `To ace this topic, remember these critical exam takeaways and common mistakes students make.`,
-              bubbleCaption: `Master Summary for ${topic}`,
+              timestamp: "Slide 4: Key Checks & Summary",
+              teacherGesture: "explaining",
+              spokenDialogue: `Before finishing, verify these foundational assumptions and avoid confusing surface symptoms with root causes.`,
+              bubbleCaption: `Summary and key checks for ${topic}`,
               whiteboardContent: {
-                heading: "Pro-Tips & Master Summary",
+                heading: "Summary & Verification Checks",
                 bulletPoints: [
-                  "**High-Yield Takeaway**: Always verify fundamental assumptions first",
-                  "**Frequent Trap**: Avoid confusing symptoms with root causes",
-                  "**Golden Rule**: Be ready to state the governing mechanism clearly"
+                  `**Primary Rule**: Always verify initial assumptions and units first`,
+                  `**Common Error**: Distinguish primary causes from secondary effects`,
+                  `**Core Takeaway**: Connect the definition clearly to the governing steps`
                 ],
-                diagramType: "none"
+                diagramType: "concept_map",
+                diagramLabels: ["Assumptions", "Derivation", "Verification"]
               }
             }
           ];

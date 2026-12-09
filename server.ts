@@ -649,6 +649,25 @@ app.post("/api/auth/signin", async (req, res) => {
   }
 });
 
+app.post("/api/auth/delete", verifyFirebaseToken, async (req: any, res) => {
+  try {
+    const uid = req.user?.uid;
+    if (!uid) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    if (uid.startsWith("usr_")) {
+      const records = ensureManualUsersStore();
+      const filtered = records.filter(u => u.uid !== uid);
+      saveManualUsersStore(filtered);
+      console.log(`[Manual Auth] Deleted manual account UID: ${uid}`);
+    }
+    return res.json({ success: true });
+  } catch (err: any) {
+    console.error("[Manual Auth] Delete error:", err);
+    return res.status(500).json({ error: "Could not delete account." });
+  }
+});
+
 /**
  * 1. API: Generate Interactive Lesson Timeline & Quiz
  */
@@ -680,12 +699,23 @@ app.post("/api/generate", verifyFirebaseToken, async (req, res) => {
 
 app.post("/api/search", verifyFirebaseToken, async (req, res) => {
   try {
-    const { query } = req.body;
+    const { query, answerSize = "medium" } = req.body;
     if (!query) return res.status(400).json({ error: "No query provided" });
 
+    const normalizedSize = ["short", "medium", "long"].includes(String(answerSize).toLowerCase())
+      ? String(answerSize).toLowerCase()
+      : "medium";
+
+    const lengthInstruction =
+      normalizedSize === "short"
+        ? `ANSWER LENGTH REQUIREMENT — SHORT: Keep the answer very concise, direct, and easy to scan (approx. 80–150 words). Give a crisp core definition/result and 2–3 essential bullet points or the key formula. Skip lengthy derivations, sidebars, or Mermaid diagrams.`
+        : normalizedSize === "long"
+        ? `ANSWER LENGTH REQUIREMENT — LONG: Provide an exhaustive, comprehensive textbook-grade breakdown (approx. 450–800 words). Include full step-by-step derivations, underlying theory, worked numerical or real-world examples, common pitfalls, and a helpful Mermaid.js diagram inside a \`\`\`mermaid block if the concept is a process or taxonomy.`
+        : `ANSWER LENGTH REQUIREMENT — MEDIUM: Provide a balanced, clear, and well-structured explanation (approx. 200–350 words). Include a concise summary, key bullet points, governing equations, and a compact Mermaid.js diagram inside a \`\`\`mermaid block only when it genuinely clarifies a process or taxonomy.`;
+
     const client = getGeminiClient();
-    console.log("search called with query:", query);
-    const prompt = `You are a helpful AI Search Assistant. Provide a detailed, comprehensive, and well-structured answer to the following query: "${query}"\n\nUse clear headings, bullet points, and explain the core concepts. Keep the tone friendly and educational. Use Markdown formatting. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. If explaining a complex topic, process, or taxonomy, include a highly visual mind map or flowchart using ONLY Mermaid.js syntax inside a \`\`\`mermaid code block. Do NOT create ASCII art mind maps. NEVER output Python code or scripts to generate graphs; always use Mermaid.js for all visualizations.`;
+    console.log("search called with query:", query, "size:", normalizedSize);
+    const prompt = `You are a focused, accurate AI Search Assistant. Answer the following query clearly: "${query}"\n\n${lengthInstruction}\n\nUse clean Markdown headings and bullet points. Maintain a calm, informative educational tone without fluff or hype. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. Do NOT create ASCII art mind maps. NEVER output Python code or scripts to generate graphs; always use Mermaid.js if a diagram is included.`;
     
     // Use gemini-3.1-flash-lite with fallback to gemini-3.8-flash, gemini-flash-latest
     const response = await generateContentWithRetry(
@@ -803,13 +833,13 @@ You are an enthralling, fun, creative Storyteller. Transform the topic "${effect
 - "spokenDialogue": Expressive, charismatic storytelling with dramatic pacing markers in brackets like [in a hushed suspenseful whisper], [laughs heartily], [excitedly].
 - "quiz": A fun, engaging story adventure trivia quiz about the characters, clues, and plot developments (e.g., "What magical tool did Pip use to cross the bridge?"), NOT a math or school exam quiz!`;
     } else if (persona === "Friendly Mentor") {
-      personaGuidance = "Adopt a warm, encouraging, supportive persona. Use relatable analogies, celebrate curiosity, and make the student feel capable and relaxed.";
+      personaGuidance = "Adopt a calm, clear, supportive Mentor persona. Explain essential concepts step-by-step using clear everyday analogies and practical clarity. Strict rule: deliver substantive curriculum content directly—NO trash-talk, NO over-excited hype phrases, NO forced jokes, and NO empty compliments.";
     } else if (persona === "Strict Academic") {
-      personaGuidance = "Adopt a rigorous, authoritative academic professor persona. Emphasize formal mathematical or scientific definitions, precise logic, exact terminology, and analytical principles.";
+      personaGuidance = "Adopt a formal, scholarly, rigorous Academic Professor persona. Deliver precise definitions, formal mathematical or scientific principles, exact domain terminology, and logical proofs. Zero casual banter, zero slang, zero over-excitement.";
     } else if (persona === "Exam Specialist") {
-      personaGuidance = "Adopt a sharp, high-yield exam specialist persona. Focus on scoring techniques, high-frequency test questions, examiner rubrics, memorization mnemonics, and warning flags for common exam pitfalls.";
+      personaGuidance = "Adopt a disciplined, structured Exam Specialist persona. Deliver exact scoring points, key formulas, derivation checkpoints, examiner marking criteria, and common mistakes to avoid. Zero hype, zero filler, zero trash-talk.";
     } else {
-      personaGuidance = `Embody the persona: "${persona}". Adjust your teaching tone, demeanor, vocabulary, and delivery style to match this persona authentically.`;
+      personaGuidance = `Embody the persona: "${persona}". Deliver essential, accurate curriculum content calibrated strictly to this persona without exaggerated hype, filler banter, or trash-talk.`;
     }
 
     // Focus area characteristics: strictly disabled in Storyteller mode
@@ -888,9 +918,11 @@ ${shouldFetchImages
   : `The student did NOT select "Visual Diagrams". Do NOT include imageKeyword or imageUrl. Keep the chalkboard purely focused on high-density markdown text, formulas, and chalk diagrams.`
 }
 
-CREATIVITY & MARKDOWN MANDATE:
-- Generate creatively! DO NOT start with generic canned openings like "Hello class" or "Welcome to today's lesson". Dive directly into an exciting hook, thought experiment, paradoxical question, or real-world dilemma!
-- Use rich Markdown for the blackboard "bulletPoints" (e.g. bolding key terms with **keyword**, italicizing nuances with *italic*).
+TEACHING SUBSTANCE & TONE MANDATE (STRICT):
+- Deliver the essential, required curriculum content and worked steps clearly for "${gradeLevel}".
+- Match the exact selected teacher persona ("${persona}") authentically in every sentence of spokenDialogue and whiteboardContent.
+- STRICT NEGATIVE RULE: NO trash-talk, NO over-excitement ("Whoa!", "Mind-blowing!", "Let's smash this!", "Amazing focus!"), NO generic small talk ("Hello class", "Welcome to today's lesson"), and NO hollow motivational filler. Go straight to the meaningful substance.
+- Use clear Markdown in whiteboard "bulletPoints" (**key term**, *nuance*, equations). In math problems, show clean step-by-step equations and include diagramType + diagramLabels when structured visuals aid clarity.
 
 TOPIC & LESSON PROMPT:
 - Topic / Question: "${effectiveTopic}"
@@ -919,17 +951,17 @@ Ground this entire multi-slide blackboard lesson directly on the attached docume
 ${timelineGuidance}
 
 For each slide in the "timeline":
-- "timestamp": A clear slide label like ${isStoryteller ? '"Chapter 1: The Call", "Chapter 2: The Journey", "Chapter 3: The Secret"' : '"Slide 1: The Hook", "Slide 2: Foundations", "Slide 3: Deep Dive"'}.
+- "timestamp": A clear slide label like ${isStoryteller ? '"Chapter 1: The Call", "Chapter 2: The Journey", "Chapter 3: The Secret"' : '"Slide 1: Overview", "Slide 2: Core Principles", "Slide 3: Derivation"'}.
 - "teacherGesture": One of: "idle", "explaining", "pointing_whiteboard", "celebrating", "writing", "thinking".
-- "spokenDialogue": Spoken aloud in "${language}". Natural, expressive, and persona-driven. Include emotional/pacing cues in square brackets (e.g. [warmly], [pauses], [thinks], [excitedly], [thoughtfully]).
+- "spokenDialogue": Spoken aloud in "${language}". Substantive, well-paced, strictly faithful to the "${persona}" persona without filler, hype, or trash-talk. Use subtle delivery cues only where natural (e.g. [calmly], [clearly], [pauses]).
 - "bubbleCaption": A crisp 1-2 sentence subtitle in "${language}".
 - "translationText": If "${language}" is not English, provide an accurate English translation. If English, keep this identical or leave brief.
 - "whiteboardContent":
-  - "heading": ${isStoryteller ? 'Exciting chapter title starting with an emoji (e.g. "📖 Chapter 1: ...")' : 'Creative blackboard header in "${language}"'}.
-  - "bulletPoints": Exactly 3 to 5 ${isStoryteller ? 'story beats with fun character emojis (e.g. 🌟, ⚔️, 🐉, 💎). Strictly NO math formulas.' : 'chalk bullet points using Markdown (**bold keywords**, *emphasis*, equations)'}.
+  - "heading": ${isStoryteller ? 'Exciting chapter title starting with an emoji (e.g. "📖 Chapter 1: ...")' : 'Clear, concise blackboard header in "${language}"'}.
+  - "bulletPoints": Exactly 3 to 5 ${isStoryteller ? 'story beats with fun character emojis (e.g. 🌟, ⚔️, 🐉, 💎). Strictly NO math formulas.' : 'focused blackboard points using Markdown (**bold keywords**, *emphasis*, equations)'}.
   - "diagramType": ${isStoryteller ? '"none"' : 'One of: "concept_map", "process_flow", "comparison_table", "anatomy_chart", "timeline_chart", "none"'}.
-  - "diagramLabels": Array of key terms/labels if diagramType is used.
-  - "mathEquation": ${isStoryteller ? 'MUST BE null or empty (strictly NO math formulas)' : 'Key equation or formula (e.g., "$$E = mc^2$$") if applicable'}.
+  - "diagramLabels": Array of 3 to 5 concise key terms/labels representing the visual diagram for this slide.
+  - "mathEquation": ${isStoryteller ? 'MUST BE null or empty (strictly NO math formulas)' : 'Key equation or step-by-step formula (e.g., "$$E = mc^2$$") if applicable'}.
   ${shouldFetchImages ? `- "imageKeyword": Search keyword for storybook visual scene or educational diagram.\n  - "imageCaption": Caption in "${language}".` : ''}
 
 "quiz": Include 3 interactive multiple-choice questions testing ${isStoryteller ? 'the adventure story events and character details' : 'the concepts taught'} in "${language}". Each question must have "question", "options" (4 choices), "correctIndex", and "explanation".
@@ -1008,8 +1040,8 @@ Respond strictly with valid JSON matching the schema.`;
           responseSchema: generateLessonSchema,
           systemInstruction: isStoryteller
             ? `You are an enthralling, whimsical fairytale, myth, and adventure Storyteller. Language: ${language}. STRICT MANDATE: Pure creative storytelling with vibrant characters, dramatic suspense, humor, and dialogue. ZERO math, ZERO science mechanisms, ZERO school curriculum, ZERO equations.`
-            : `You are an expert virtual school teacher designed for interactive blackboard teaching. Persona: ${persona}. Language: ${language}. Always dive straight into engaging content without generic filler greetings.`,
-          temperature: 0.7
+            : `You are a focused virtual classroom teacher for ${gradeLevel}. Persona: ${persona}. Language: ${language}. Deliver accurate, essential curriculum content matched strictly to the persona's voice. Never use trash-talk, exaggerated excitement, or empty filler greetings.`,
+          temperature: 0.65
         }
       }, ["gemini-3.8-flash", "gemini-flash-latest"]);
 
@@ -1277,22 +1309,22 @@ Respond strictly with valid JSON matching the schema.`;
           description: `Grade: ${gradeLevel} | Language: ${language} | Persona: ${persona}`,
           timeline: [
             {
-              timestamp: "Slide 1: The Core Mystery & Hook",
+              timestamp: "Slide 1: Core Concept & Context",
               teacherGesture: "thinking",
               spokenDialogue: language === "English"
-                ? `What makes ${effectiveTopic} so vital to understand? Let us examine the big picture dilemma right here on the blackboard.`
-                : `[${persona}] ${effectiveTopic} (${language}): Explore the core principles and foundations.`,
-              bubbleCaption: `Unlocking the core mystery of ${effectiveTopic}`,
-              translationText: `Unlocking the core mystery of ${effectiveTopic}`,
+                ? `Let us examine the core definition and practical purpose of ${effectiveTopic} at the ${gradeLevel} level.`
+                : `[${persona}] ${effectiveTopic} (${language}): Core principles and foundational context.`,
+              bubbleCaption: `Core overview of ${effectiveTopic}`,
+              translationText: `Core overview of ${effectiveTopic}`,
               whiteboardContent: {
-                heading: `${effectiveTopic}: The Big Picture`,
+                heading: `${effectiveTopic}: Core Overview`,
                 bulletPoints: [
                   `Fundamental definition and context of ${effectiveTopic}`,
-                  "The central problem and guiding scientific question",
-                  "Why this discovery transformed modern understanding"
+                  "The governing question and primary variables involved",
+                  "Key role in solving related academic and real-world problems"
                 ],
                 diagramType: "concept_map",
-                diagramLabels: ["Observation", "Core Principle", "Impact"],
+                diagramLabels: ["Observation", "Core Principle", "Application"],
                 imageKeyword: `${effectiveTopic} scientific diagram overview`,
                 imageCaption: `Visual overview of ${effectiveTopic}`
               }
@@ -1301,81 +1333,82 @@ Respond strictly with valid JSON matching the schema.`;
               timestamp: "Slide 2: Essential Foundations & Terms",
               teacherGesture: "explaining",
               spokenDialogue: language === "English"
-                ? `Now, let us break down the bedrock foundations of ${effectiveTopic}. Notice how each component links together.`
+                ? `Notice how the essential terms and structural components of ${effectiveTopic} connect systematically.`
                 : `[${persona}] Foundations and core mechanisms of ${effectiveTopic}.`,
               bubbleCaption: `Key foundations of ${effectiveTopic}`,
               translationText: `Key foundations of ${effectiveTopic}`,
               whiteboardContent: {
                 heading: "Key Foundations & Definitions",
                 bulletPoints: [
-                  "Primary rule and axiomatic definitions",
-                  "Essential variables and active components",
-                  "How force, logic, or energy flows through this structure"
+                  "Primary rule and formal definitions",
+                  "Essential variables and interacting elements",
+                  "How inputs transform through the core structure"
                 ],
                 diagramType: "process_flow",
-                diagramLabels: ["Input / Cause", "Mechanism", "Result"],
+                diagramLabels: ["Input / Cause", "Mechanism", "Outcome"],
                 imageKeyword: `${effectiveTopic} structure diagram`,
                 imageCaption: `Structure and components of ${effectiveTopic}`
               }
             },
             {
-              timestamp: "Slide 3: Deep Mechanism & Formula",
+              timestamp: "Slide 3: Mechanism & Governing Relationship",
               teacherGesture: "writing",
               spokenDialogue: language === "English"
-                ? `Here is the mathematical and mechanical core. Follow this step-by-step derivation closely.`
-                : `[${persona}] Deep step-by-step derivation for ${effectiveTopic}.`,
-              bubbleCaption: `Deep dive mechanism of ${effectiveTopic}`,
-              translationText: `Deep dive mechanism of ${effectiveTopic}`,
+                ? `Follow the logical sequence and governing relationship for ${effectiveTopic} step-by-step on the board.`
+                : `[${persona}] Step-by-step derivation for ${effectiveTopic}.`,
+              bubbleCaption: `Step-by-step mechanism of ${effectiveTopic}`,
+              translationText: `Step-by-step mechanism of ${effectiveTopic}`,
               whiteboardContent: {
-                heading: "Deep Dive: Step-by-Step Mechanism",
+                heading: "Step-by-Step Mechanism",
                 bulletPoints: [
-                  "Step 1: Identify the primary state and known parameters",
-                  "Step 2: Apply the governing transformation equation",
-                  "Step 3: Analyze the conservation or equilibrium state"
+                  "Step 1: Identify the initial state and known parameters",
+                  "Step 2: Apply the governing relationship or transformation rule",
+                  "Step 3: Verify consistency, units, and equilibrium conditions"
                 ],
-                diagramType: "comparison_table",
-                mathEquation: "$$\\Delta E = mc^2 \\quad \\text{or} \\quad F = ma$$",
+                diagramType: "process_flow",
+                diagramLabels: ["Known Inputs", "Governing Law", "Verified Output"],
                 imageKeyword: `${effectiveTopic} formula derivation`,
-                imageCaption: `Governing equations of ${effectiveTopic}`
+                imageCaption: `Governing relationships of ${effectiveTopic}`
               }
             },
             {
-              timestamp: "Slide 4: Real-World Demonstration",
+              timestamp: "Slide 4: Practical Applications",
               teacherGesture: "pointing_whiteboard",
               spokenDialogue: language === "English"
-                ? `Where do we see ${effectiveTopic} in everyday life and industry? Here is concrete evidence in action.`
+                ? `Observe how ${effectiveTopic} applies directly in real-world systems and worked examples.`
                 : `[${persona}] Real-world applications of ${effectiveTopic}.`,
               bubbleCaption: `Real-world applications of ${effectiveTopic}`,
               translationText: `Real-world applications of ${effectiveTopic}`,
               whiteboardContent: {
-                heading: "Real-World Applications & Demonstration",
+                heading: "Practical Applications & Examples",
                 bulletPoints: [
-                  "Modern engineering and technological applications",
-                  "Observable phenomena in nature and daily environment",
-                  "Case study: Breakthrough industrial or biological implementation"
+                  "Modern engineering and scientific uses",
+                  "Observable behavior in everyday systems",
+                  "Key analytical conditions to watch in practice"
                 ],
                 diagramType: "anatomy_chart",
-                diagramLabels: ["Core Source", "Distribution", "End Use"],
+                diagramLabels: ["Source", "System", "Application"],
                 imageKeyword: `${effectiveTopic} real world application`,
                 imageCaption: `Real-world implementation of ${effectiveTopic}`
               }
             },
             {
-              timestamp: "Slide 5: Common Traps & Pro-Tips",
-              teacherGesture: "celebrating",
+              timestamp: "Slide 5: Summary & Key Checks",
+              teacherGesture: "explaining",
               spokenDialogue: language === "English"
-                ? `To ace this topic in exams, remember these golden takeaways and beware of this common misconception!`
-                : `[${persona}] Exam pro-tips and key takeaways for ${effectiveTopic}.`,
-              bubbleCaption: `Pro-tips and master summary`,
-              translationText: `Pro-tips and master summary`,
+                ? `Review these core summary points and common verification checks to avoid errors on ${effectiveTopic}.`
+                : `[${persona}] Key summary points and error checks for ${effectiveTopic}.`,
+              bubbleCaption: `Summary and key verification checks`,
+              translationText: `Summary and key verification checks`,
               whiteboardContent: {
-                heading: "EXAM PRO-TIPS & KEY TAKEAWAYS",
+                heading: "Summary & Key Checks",
                 bulletPoints: [
-                  "Core Rule: Master the first principle before memorizing formulas",
-                  "Common Pitfall: Don't confuse the underlying causes with secondary effects",
-                  "Golden Takeaway: Always verify boundary conditions and units"
+                  "First Principle: Establish assumptions before applying rules",
+                  "Common Error: Distinguish root causes from secondary effects",
+                  "Verification: Always check units and boundary limits"
                 ],
                 diagramType: "concept_map",
+                diagramLabels: ["Assumptions", "Analysis", "Verification"],
                 imageKeyword: `${effectiveTopic} infographic summary`,
                 imageCaption: `Key takeaways on ${effectiveTopic}`
               }
@@ -1756,12 +1789,12 @@ CONTEXT FOR THE ACTIVE CLASSROOM SESSION (if relevant to their question):
 
 CRITICAL GUIDELINES:
 1. FOCUS ON THE ACTUAL QUESTION: Do NOT give generic answers or force-fit details of the active classroom lesson if the student is asking about an unrelated topic. Answer the student's actual query accurately and educationally.
-2. Directness: Jump straight into explaining the concept or answering the question in a warm, direct way. Avoid empty filler, greetings, or introductory fluff.
+2. Directness & Substance: Answer directly with essential curriculum facts matched to the persona ("${lessonContext?.config?.persona || "Friendly Mentor"}"). Avoid fluff, trash-talk, forced humor, or over-excited filler.
 3. Media Analysis: If an image is attached, prioritize analyzing it to answer the question.
 4. Response Language: Respond completely in "${language || "English"}".
 5. Whiteboard Visuals: Update the 'whiteboardChanges' object to visually explain your answer (list clear bullet points, set an appropriate diagramType, and include a math equation or formula if helpful).
-6. Emotions & Pacing: You MUST integrate emotional/pacing markers like [warmly], [pauses], [thinks], [excitedly], or [laughs] inside the 'dialogue' text. Place them strategically at the beginning, middle, and end of the spoken text.
-7. Tone: Be a supportive, warm, and highly engaging AI tutor for ${gradeLevel || "7th Grade"} level.
+6. Pacing: You may include subtle delivery tags like [clearly], [pauses], [thinks] inside 'dialogue' when natural.
+7. Calibration: Keep explanations clear and accurate for the ${gradeLevel || "7th Grade"} level.
 ${isStoryteller ? `
 8. STORYTELLER PERSONA MANDATE:
 The student is immersed in an entertaining adventure story. The question relates to the story, characters, quest, or magical lore.
@@ -1849,8 +1882,10 @@ Format the output strictly as a JSON object matching this schema:
         config: {
           responseMimeType: "application/json",
           responseSchema: askDoubtSchema,
-          systemInstruction: "You are an interactive AI Professor in ClassroomLM. Explain complex subjects in simple, encouraging terms. Limit responses to 2-3 clear sentences.",
-          temperature: 0.6
+          systemInstruction: isStoryteller
+            ? "You are an imaginative Storyteller in ClassroomLM. Continue the adventure story without formulas or lectures in 2-3 clear sentences."
+            : `You are a focused AI Teacher in ClassroomLM (${lessonContext?.config?.persona || "Friendly Mentor"}). Answer the student's question accurately in 2-3 clear, substantive sentences with zero fluff or over-excitement.`,
+          temperature: 0.55
         }
       },
       ["gemini-3.8-flash", "gemini-flash-latest"]
@@ -2195,10 +2230,21 @@ DO NOT wrap the SVG in any markdown formatting (like \`\`\`xml or \`\`\`svg) or 
  */
 app.post("/api/analyze-image", verifyFirebaseToken, async (req, res) => {
   try {
-    const { prompt, imageBase64, mimeType } = req.body;
+    const { prompt, imageBase64, mimeType, answerSize = "medium" } = req.body;
     if (!imageBase64) {
       return res.status(400).json({ error: "Please provide an image file to analyze." });
     }
+
+    const normalizedSize = ["short", "medium", "long"].includes(String(answerSize).toLowerCase())
+      ? String(answerSize).toLowerCase()
+      : "medium";
+
+    const sizeGuidance =
+      normalizedSize === "short"
+        ? `ANSWER LENGTH — SHORT: Keep the solution brief and direct (approx. 80–150 words). State the identified problem/concept, the direct steps or core formula, and the final result cleanly without lengthy commentary or Mermaid charts.`
+        : normalizedSize === "long"
+        ? `ANSWER LENGTH — LONG: Provide a thorough, comprehensive textbook-level explanation (approx. 450–800 words). Include full transcribed problem details, every intermediate algebraic/logical step, concept intuition, edge cases/common pitfalls, verification, and a helpful Mermaid.js flowchart inside a \`\`\`mermaid block if explaining a multi-step process or taxonomy.`
+        : `ANSWER LENGTH — MEDIUM: Provide a balanced, well-structured explanation (approx. 200–350 words). Include clear headings, key bullet points, step-by-step calculations, final answer, and a compact Mermaid.js diagram inside a \`\`\`mermaid block only when genuinely helpful.`;
 
     let cleanedBase64 = imageBase64;
     if (imageBase64.includes("base64,")) {
@@ -2206,11 +2252,11 @@ app.post("/api/analyze-image", verifyFirebaseToken, async (req, res) => {
     }
 
     const client = getGeminiClient();
-    console.log("Analyzing study image using robust retry/fallback setup...");
+    console.log("Analyzing study image using robust retry/fallback setup, size:", normalizedSize);
 
     const finalPrompt = prompt 
-      ? `You are an expert AI tutor (Magic Lens). Here is an image that the user captured/uploaded. The user also asked: "${prompt}".\n\nAnalyze the image and provide a detailed, comprehensive, and well-structured educational answer to their query. Use clear headings and bullet points. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. If explaining a complex topic, process, or taxonomy, include a highly visual mind map or flowchart using ONLY Mermaid.js syntax inside a \`\`\`mermaid code block. NEVER output Python code to generate graphs. Always use Mermaid.js.` 
-      : `You are an expert AI tutor (Magic Lens). Here is an educational image, diagram, or homework sheet that the user captured/uploaded.\n\nAnalyze the image and identify key educational concepts, parse any text, and explain the subject material in clear, engaging detail for school students. Use clear headings and bullet points. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. If explaining a complex topic, process, or taxonomy, include a highly visual mind map or flowchart using ONLY Mermaid.js syntax inside a \`\`\`mermaid code block. NEVER output Python code to generate graphs. Always use Mermaid.js.`;
+      ? `You are an expert AI tutor (Magic Lens). Here is an image that the user captured/uploaded. The user also asked: "${prompt}".\n\n${sizeGuidance}\n\nAnalyze the image and answer accurately using clear headings and bullet points. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. NEVER output Python code to generate graphs. Always use Mermaid.js for any diagram.` 
+      : `You are an expert AI tutor (Magic Lens). Here is an educational image, diagram, or homework sheet that the user captured/uploaded.\n\n${sizeGuidance}\n\nAnalyze the image, identify key educational concepts, solve any problem shown, and explain clearly using headings and bullet points. VERY IMPORTANT: For any math equations, ALWAYS use LaTeX syntax wrapped in $ for inline math (e.g. $E=mc^2$) and $$ for block math. Do NOT use plain text ASCII math. NEVER output Python code to generate graphs. Always use Mermaid.js for any diagram.`;
 
     const response = await generateContentWithRetry(
       client, 

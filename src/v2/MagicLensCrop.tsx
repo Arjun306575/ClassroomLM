@@ -3,11 +3,14 @@ import ReactCrop, { type Crop, type PixelCrop } from 'react-image-crop';
 import 'react-image-crop/dist/ReactCrop.css';
 import { X, Send, Sparkles, Maximize2, Scan, CheckCircle2, RefreshCw, Wand2, Target } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { AnswerSizeSlider, type AnswerSize } from './AnswerSizeSlider';
 
 interface MagicLensCropProps {
   imageUrl: string;
-  onComplete: (croppedImage: string, prompt: string) => void;
+  onComplete: (croppedImage: string, prompt: string, answerSize?: AnswerSize) => void;
   onClose: () => void;
+  answerSize?: AnswerSize;
+  onAnswerSizeChange?: (size: AnswerSize) => void;
 }
 
 interface CropBounds {
@@ -24,7 +27,13 @@ interface TapIndicator {
   id: number;
 }
 
-export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropProps) {
+export function MagicLensCrop({
+  imageUrl,
+  onComplete,
+  onClose,
+  answerSize,
+  onAnswerSizeChange,
+}: MagicLensCropProps) {
   // Crop state in percentage: starts at full 100% of the cropping window
   const [crop, setCrop] = useState<Crop>({ unit: '%', x: 0, y: 0, width: 100, height: 100 });
   const [completedCrop, setCompletedCrop] = useState<Crop>({ unit: '%', x: 0, y: 0, width: 100, height: 100 });
@@ -34,12 +43,19 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
   const pointerDownRef = useRef<{ x: number; y: number; time: number; isHandle: boolean } | null>(null);
 
   const [prompt, setPrompt] = useState("");
+  const [localAnswerSize, setLocalAnswerSize] = useState<AnswerSize>(answerSize || 'medium');
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [isScanning, setIsScanning] = useState(true);
   const [detectionStatus, setDetectionStatus] = useState<string>("Detecting document...");
   const [isDocDetected, setIsDocDetected] = useState(false);
   const [tapIndicator, setTapIndicator] = useState<TapIndicator | null>(null);
   const animFrameRef = useRef<number | null>(null);
+
+  const effectiveAnswerSize = answerSize ?? localAnswerSize;
+  const handleAnswerSizeChange = (nextSize: AnswerSize) => {
+    setLocalAnswerSize(nextSize);
+    onAnswerSizeChange?.(nextSize);
+  };
 
   useEffect(() => {
     setIsDarkMode(document.documentElement.classList.contains('dark'));
@@ -428,7 +444,7 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
   // Crop image and complete
   const handleConfirm = () => {
     if (!imgRef.current) {
-      onComplete(imageUrl, prompt);
+      onComplete(imageUrl, prompt, effectiveAnswerSize);
       return;
     }
 
@@ -437,7 +453,7 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
 
     // If crop covers >= 98% of both axes, use original full image
     if (!activeCrop || (activeCrop.width >= 98 && activeCrop.height >= 98 && activeCrop.x <= 2 && activeCrop.y <= 2)) {
-      onComplete(imageUrl, prompt);
+      onComplete(imageUrl, prompt, effectiveAnswerSize);
       return;
     }
 
@@ -463,7 +479,7 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
 
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      onComplete(imageUrl, prompt);
+      onComplete(imageUrl, prompt, effectiveAnswerSize);
       return;
     }
 
@@ -482,7 +498,7 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
     );
 
     const base64Image = canvas.toDataURL('image/jpeg', 0.95);
-    onComplete(base64Image, prompt);
+    onComplete(base64Image, prompt, effectiveAnswerSize);
   };
 
   return (
@@ -618,7 +634,7 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
               ref={imgRef}
               src={imageUrl}
               onLoad={onImageLoad}
-              className="max-h-[calc(100dvh-170px)] sm:max-h-[calc(100dvh-185px)] max-w-[96vw] sm:max-w-[92vw] w-auto h-auto object-contain block rounded-xl shadow-2xl select-none pointer-events-none"
+              className="max-h-[calc(100dvh-235px)] sm:max-h-[calc(100dvh-250px)] max-w-[96vw] sm:max-w-[92vw] w-auto h-auto object-contain block rounded-xl shadow-2xl select-none pointer-events-none"
               alt="Magic Lens Captured Document"
             />
           </ReactCrop>
@@ -717,6 +733,14 @@ export function MagicLensCrop({ imageUrl, onComplete, onClose }: MagicLensCropPr
             <span>Click any question to shrink crop</span>
           </div>
         </div>
+
+        {/* Answer Length Slider (Short / Medium / Long) */}
+        <AnswerSizeSlider
+          compact
+          isDarkMode={true}
+          value={effectiveAnswerSize}
+          onChange={handleAnswerSizeChange}
+        />
 
         {/* Input & Action Row */}
         <div className="flex items-center gap-1.5 sm:gap-3">

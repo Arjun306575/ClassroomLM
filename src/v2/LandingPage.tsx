@@ -1,15 +1,16 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  BookOpen, Star, X, ChevronRight, Play, Presentation, Search, Wand2,
+  BookOpen, X, ChevronRight, Play, Presentation, Search, Wand2,
   Image as ImageIcon, Sparkles, Moon, Sun, User, GraduationCap, Globe,
   Bookmark, Trash2, ArrowUpRight, LogIn, Zap, AlertTriangle, Check,
-  CheckCircle2, FileText, Shield
+  CheckCircle2, FileText, Shield, HelpCircle, MoreVertical
 } from 'lucide-react';
 import { LiquidWave } from './LiquidWave';
 import { AIMascotHero } from './AIMascotHero';
 import { ProfileModal } from './ProfileModal';
 import { RadialMenu } from './RadialMenu';
+import { OnboardingGuideModal } from './OnboardingGuideModal';
 import { useClassroomTools } from './ClassroomToolsProvider';
 import { useAuth, CREDIT_COSTS } from '../firebase/authContext';
 import { executeRecaptcha, loadRecaptchaScript } from '../firebase/recaptcha';
@@ -61,7 +62,45 @@ export function LandingPage({
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isCreditModalOpen, setIsCreditModalOpen] = useState(false);
   const [isSavedDrawerOpen, setIsSavedDrawerOpen] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
+  const [isHeaderMenuOpen, setIsHeaderMenuOpen] = useState(false);
+  const headerMenuRef = useRef<HTMLDivElement>(null);
   const [savedFilter, setSavedFilter] = useState<'all' | 'lessons' | 'magic' | 'search'>('all');
+
+  useEffect(() => {
+    if (!isHeaderMenuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (headerMenuRef.current && !headerMenuRef.current.contains(e.target as Node)) {
+        setIsHeaderMenuOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsHeaderMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [isHeaderMenuOpen]);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const seen = localStorage.getItem('classroomlm_onboarding_v1_seen');
+      if (!seen) {
+        const timer = window.setTimeout(() => setIsGuideOpen(true), 450);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, []);
+
+  const handleCloseGuide = () => {
+    setIsGuideOpen(false);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('classroomlm_onboarding_v1_seen', 'true');
+    }
+  };
 
   useEffect(() => {
     console.log('reCAPTCHA initialized:', import.meta.env.VITE_RECAPTCHA_SITE_KEY);
@@ -244,35 +283,53 @@ export function LandingPage({
 
       {/* Gemini Live Liquid Wave (z-5) */}
       <LiquidWave
-        isModalActive={isModalOpen || isAnyToolModalOpen || isSavedDrawerOpen || !!legalContent}
+        isModalActive={isModalOpen || isAnyToolModalOpen || isSavedDrawerOpen || isGuideOpen || !!legalContent}
         isDarkMode={isDarkMode}
       />
 
-      {/* Clean M3 Expressive Top Bar Header */}
-      <header className={`fixed top-0 inset-x-0 z-[40] px-3 sm:px-5 md:px-7 py-2.5 sm:py-3.5 flex justify-between items-center transition-all duration-300 ${
+      {/* Clean M3 Expressive Top Bar Header - Tightly Organized & Overflow-Free */}
+      <header className={`fixed top-0 inset-x-0 z-[40] px-2.5 sm:px-5 md:px-7 py-2 sm:py-3 landscape:py-1.5 flex justify-between items-center gap-2 transition-all duration-300 ${
         isScrolled
-          ? (isDarkMode ? 'bg-[#0F172A]/88 backdrop-blur-xl border-b border-indigo-400/15 shadow-lg' : 'bg-[#F8FAFF]/88 backdrop-blur-xl border-b border-indigo-200/70 shadow-sm')
+          ? (isDarkMode ? 'bg-[#0F172A]/90 backdrop-blur-xl border-b border-indigo-400/15 shadow-lg' : 'bg-[#F8FAFF]/90 backdrop-blur-xl border-b border-indigo-200/70 shadow-sm')
           : 'bg-transparent'
       }`}>
         {/* Brand Wordmark */}
-        <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <img
             src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png"
             alt="ClassroomLM Logo"
-            className={`transition-all m3-spring shrink-0 rounded-[14px] object-cover shadow-md ${isScrolled ? 'w-8 h-8' : 'w-9 h-9 sm:w-10 sm:h-10'}`}
+            className={`transition-all m3-spring shrink-0 rounded-[12px] object-cover shadow-md ${isScrolled ? 'w-7 h-7 sm:w-8 sm:h-8' : 'w-8 h-8 sm:w-9 sm:h-9'}`}
           />
-          <h1 className={`font-display font-extrabold tracking-[-0.03em] leading-[1.1] flex items-center gap-1.5 shrink-0 ${isScrolled ? 'text-lg sm:text-xl' : 'text-xl sm:text-2xl'} ${isDarkMode ? 'text-[#F8FAFF]' : 'text-[#0F172A]'} transition-all`}>
-            <span>ClassroomLM</span>
-            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 animate-pulse shrink-0" />
+          <h1 className={`font-display font-extrabold tracking-[-0.03em] leading-[1.1] whitespace-nowrap shrink-0 text-[15px] sm:text-xl md:text-2xl ${isDarkMode ? 'text-[#F8FAFF]' : 'text-[#0F172A]'} transition-all`}>
+            ClassroomLM
           </h1>
         </div>
 
-        {/* Header Action Pills */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Credits Pill */}
+        {/* Desktop & Tablet Grouped Toolbar Cluster (>= md / 768px) */}
+        <div className={`hidden md:flex items-center gap-1.5 p-1 rounded-full border backdrop-blur-xl shadow-sm shrink-0 ${
+          isDarkMode
+            ? 'bg-[#0F172A]/85 border-indigo-400/20'
+            : 'bg-[#EEF2FF]/90 border-indigo-200/80'
+        }`}>
           <button
+            type="button"
+            onClick={() => setIsGuideOpen(true)}
+            className={`font-ui min-h-[38px] py-1.5 px-3 rounded-full transition-all m3-spring flex items-center gap-1.5 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
+              isDarkMode
+                ? 'hover:bg-[#161E35] text-cyan-200'
+                : 'hover:bg-white text-[#0F172A]'
+            }`}
+            title="Open ClassroomLM Guide & Tutorial"
+            aria-label="Open ClassroomLM Guide"
+          >
+            <HelpCircle className="w-4 h-4 text-indigo-500 dark:text-cyan-300 shrink-0" />
+            <span>Guide</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsCreditModalOpen(true)}
-            className={`font-ui min-h-[40px] sm:min-h-[44px] py-1.5 px-2.5 sm:px-3.5 rounded-full border transition-all m3-spring flex items-center gap-1.5 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
+            className={`font-ui min-h-[38px] py-1.5 px-3 rounded-full border transition-all m3-spring flex items-center gap-1.5 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
               credits >= 50
                 ? (isDarkMode ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25' : 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100')
                 : credits >= 25
@@ -282,47 +339,48 @@ export function LandingPage({
             title={`Generation Credits: ${credits}. Click to top up free credits!`}
           >
             <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
-            <span className="font-mono font-bold text-xs">{credits}</span>
-            <span className="hidden sm:inline text-[11px] opacity-80">Credits</span>
-            <span className="text-[10px] bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold hidden md:inline">+Top Up</span>
+            <span className="font-ui tabular-nums font-bold text-xs">{credits}</span>
+            <span className="hidden lg:inline text-[11px] opacity-80">Credits</span>
+            <span className="hidden xl:inline text-[10px] bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 rounded-full font-semibold">+Top Up</span>
           </button>
 
-          {/* Saved Content Pill */}
           <button
+            type="button"
             onClick={() => setIsSavedDrawerOpen(true)}
-            className={`font-ui min-h-[40px] sm:min-h-[44px] py-1.5 px-2.5 sm:px-3.5 rounded-full border transition-all m3-spring flex items-center gap-1.5 font-semibold text-xs active:scale-95 shrink-0 ${
+            className={`font-ui min-h-[38px] py-1.5 px-3 rounded-full transition-all m3-spring flex items-center gap-1.5 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
               savedLessons && savedLessons.length > 0
-                ? (isDarkMode ? 'border-indigo-400/35 bg-[#161E35] text-amber-200 hover:bg-indigo-950' : 'border-indigo-200 bg-[#EEF2FF] text-[#0F172A] hover:bg-indigo-100')
-                : (isDarkMode ? 'border-white/10 bg-[#0F172A]/80 hover:bg-[#161E35] text-[#F8FAFF]' : 'border-indigo-200/80 bg-[#EEF2FF]/90 hover:bg-[#EEF2FF] text-[#0F172A]')
+                ? (isDarkMode ? 'bg-[#161E35] text-amber-200 hover:bg-indigo-950' : 'bg-white text-[#0F172A] hover:bg-indigo-50 shadow-sm')
+                : (isDarkMode ? 'hover:bg-[#161E35] text-[#F8FAFF]' : 'hover:bg-white text-[#0F172A]')
             }`}
             title="Saved Content (Magic Lens, AI Search, Lessons)"
           >
             <Bookmark className="w-3.5 h-3.5 text-amber-500 fill-amber-400/40 shrink-0" />
-            <span className="hidden sm:inline">Saved</span>
+            <span>Saved</span>
             {savedLessons && savedLessons.length > 0 && (
-              <span className="bg-[#0F172A] dark:bg-amber-400 text-white dark:text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none shrink-0">
+              <span className="bg-[#0F172A] dark:bg-amber-400 text-white dark:text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center leading-none shrink-0 tabular-nums">
                 {savedLessons.length}
               </span>
             )}
           </button>
 
-          {/* Theme Toggle */}
           <button
+            type="button"
             onClick={toggleTheme}
-            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-full border flex items-center justify-center transition-all m3-spring active:scale-95 shrink-0 ${
-              isDarkMode ? 'border-indigo-400/20 bg-[#0F172A]/85 hover:bg-[#161E35] text-[#F8FAFF]' : 'border-indigo-200 bg-[#EEF2FF] hover:bg-indigo-100 text-[#0F172A]'
+            className={`w-9 h-9 rounded-full flex items-center justify-center transition-all m3-spring active:scale-95 shrink-0 cursor-pointer ${
+              isDarkMode ? 'hover:bg-[#161E35] text-[#F8FAFF]' : 'hover:bg-white text-[#0F172A]'
             }`}
             title={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
+            aria-label={isDarkMode ? "Switch to Light Mode" : "Switch to Dark Mode"}
           >
             {isDarkMode ? <Sun className="w-4 h-4 shrink-0" /> : <Moon className="w-4 h-4 shrink-0" />}
           </button>
 
-          {/* Profile / Sign In Pill */}
           {currentUser ? (
             <button
+              type="button"
               onClick={() => setIsProfileOpen(true)}
-              className={`font-ui min-h-[40px] sm:min-h-[44px] py-1 px-2 sm:px-3.5 rounded-full border transition-all m3-spring flex items-center gap-2 font-semibold text-xs active:scale-95 shrink-0 ${
-                isDarkMode ? 'border-indigo-400/35 bg-[#161E35] hover:bg-indigo-950 text-[#F8FAFF]' : 'border-indigo-200 bg-[#EEF2FF] hover:bg-indigo-100 text-[#0F172A]'
+              className={`font-ui min-h-[38px] py-1 px-2.5 rounded-full border transition-all m3-spring flex items-center gap-2 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
+                isDarkMode ? 'border-indigo-400/35 bg-[#161E35] hover:bg-indigo-950 text-[#F8FAFF]' : 'border-indigo-200 bg-white hover:bg-indigo-50 text-[#0F172A] shadow-sm'
               }`}
               title="Student Profile"
             >
@@ -333,15 +391,16 @@ export function LandingPage({
                   {currentUser.displayName ? currentUser.displayName[0].toUpperCase() : <User className="w-3.5 h-3.5" />}
                 </div>
               )}
-              <span className="hidden md:inline max-w-[85px] truncate">{currentUser.displayName || 'Profile'}</span>
+              <span className="max-w-[90px] truncate">{currentUser.displayName || 'Profile'}</span>
             </button>
           ) : (
             <button
+              type="button"
               onClick={() => {
                 if (typeof window !== 'undefined') window.location.hash = 'signin';
                 openAuthModal("Sign in to unlock interactive lessons and 100 free daily credits.");
               }}
-              className={`font-ui min-h-[40px] sm:min-h-[44px] py-1.5 px-3.5 sm:px-4 rounded-full font-semibold text-xs shadow-md transition-all m3-spring active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              className={`font-ui min-h-[38px] py-1.5 px-3.5 rounded-full font-semibold text-xs shadow-md transition-all m3-spring active:scale-95 flex items-center gap-1.5 shrink-0 cursor-pointer ${
                 isDarkMode
                   ? 'bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white'
                   : 'bg-[#0F172A] hover:bg-indigo-950 text-white'
@@ -352,6 +411,188 @@ export function LandingPage({
               <span>Sign In</span>
             </button>
           )}
+        </div>
+
+        {/* Compact Mobile & Horizontal Phone Toolbar (< md / 768px) */}
+        <div ref={headerMenuRef} className="relative flex md:hidden items-center shrink-0">
+          <div className={`flex items-center gap-1 p-1 rounded-full border backdrop-blur-xl shadow-sm ${
+            isDarkMode
+              ? 'bg-[#0F172A]/90 border-indigo-400/25'
+              : 'bg-[#EEF2FF]/95 border-indigo-200/80'
+          }`}>
+            {/* Compact Credits */}
+            <button
+              type="button"
+              onClick={() => setIsCreditModalOpen(true)}
+              className={`font-ui min-h-[36px] py-1 px-2 rounded-full border transition-all m3-spring flex items-center gap-1 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
+                credits >= 50
+                  ? (isDarkMode ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-300' : 'border-emerald-300 bg-emerald-50 text-emerald-900')
+                  : credits >= 25
+                  ? (isDarkMode ? 'border-amber-500/35 bg-amber-500/15 text-amber-300' : 'border-amber-300 bg-amber-50 text-amber-900')
+                  : (isDarkMode ? 'border-rose-500/35 bg-rose-500/15 text-rose-300' : 'border-rose-300 bg-rose-50 text-rose-900')
+              }`}
+              title={`Credits: ${credits}`}
+              aria-label={`Credits: ${credits}`}
+            >
+              <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400 shrink-0" />
+              <span className="font-ui tabular-nums font-bold text-[11px]">{credits}</span>
+            </button>
+
+            {/* Compact Saved (directly visible in horizontal/wide mobile, also inside More menu on narrow portrait) */}
+            <button
+              type="button"
+              onClick={() => setIsSavedDrawerOpen(true)}
+              className={`hidden sm:flex font-ui min-h-[36px] py-1 px-2 rounded-full transition-all m3-spring items-center gap-1 font-semibold text-xs active:scale-95 shrink-0 cursor-pointer ${
+                isDarkMode ? 'hover:bg-[#161E35] text-amber-200' : 'hover:bg-white text-[#0F172A]'
+              }`}
+              title="Saved Content"
+              aria-label="Saved Content"
+            >
+              <Bookmark className="w-3.5 h-3.5 text-amber-500 fill-amber-400/40 shrink-0" />
+              {savedLessons && savedLessons.length > 0 && (
+                <span className="bg-[#0F172A] dark:bg-amber-400 text-white dark:text-slate-950 text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[16px] text-center leading-none shrink-0 tabular-nums">
+                  {savedLessons.length}
+                </span>
+              )}
+            </button>
+
+            {/* Profile Avatar or Compact Sign In */}
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={() => setIsProfileOpen(true)}
+                className="min-h-[36px] w-9 h-9 rounded-full flex items-center justify-center transition-all m3-spring active:scale-95 shrink-0 cursor-pointer"
+                title="Student Profile"
+                aria-label="Student Profile"
+              >
+                {currentUser.photoURL ? (
+                  <img src={currentUser.photoURL} alt="Avatar" className="w-7 h-7 rounded-full object-cover ring-2 ring-indigo-400/50" />
+                ) : (
+                  <div className="w-7 h-7 rounded-full bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center text-white text-[11px] font-bold">
+                    {currentUser.displayName ? currentUser.displayName[0].toUpperCase() : <User className="w-3.5 h-3.5" />}
+                  </div>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (typeof window !== 'undefined') window.location.hash = 'signin';
+                  openAuthModal("Sign in to unlock interactive lessons and 100 free daily credits.");
+                }}
+                className={`font-ui min-h-[36px] py-1 px-2.5 rounded-full font-semibold text-[11px] shadow-sm transition-all m3-spring active:scale-95 flex items-center gap-1 shrink-0 cursor-pointer ${
+                  isDarkMode
+                    ? 'bg-gradient-to-r from-indigo-600 to-cyan-500 text-white'
+                    : 'bg-[#0F172A] text-white'
+                }`}
+                title="Sign In"
+              >
+                <LogIn className="w-3 h-3 shrink-0" />
+                <span>Sign In</span>
+              </button>
+            )}
+
+            {/* Overflow Menu Trigger (Guide, Theme, Quick Links) */}
+            <button
+              type="button"
+              onClick={() => setIsHeaderMenuOpen((v) => !v)}
+              className={`w-9 h-9 rounded-full flex items-center justify-center transition-all m3-spring active:scale-95 shrink-0 cursor-pointer ${
+                isHeaderMenuOpen
+                  ? 'bg-indigo-600 text-white'
+                  : isDarkMode
+                  ? 'hover:bg-[#161E35] text-slate-200'
+                  : 'hover:bg-white text-[#0F172A]'
+              }`}
+              title="More options (Guide & Theme)"
+              aria-label="More options"
+              aria-expanded={isHeaderMenuOpen}
+            >
+              <MoreVertical className="w-4 h-4 shrink-0" />
+            </button>
+          </div>
+
+          {/* Floating Mobile Header Options Popover */}
+          <AnimatePresence>
+            {isHeaderMenuOpen && (
+              <motion.div
+                initial={{ opacity: 0, y: -8, scale: 0.94 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -8, scale: 0.94 }}
+                transition={{ type: 'spring', damping: 24, stiffness: 320 }}
+                className={`absolute right-0 top-[calc(100%+8px)] w-56 rounded-[22px] p-2 border shadow-2xl backdrop-blur-xl z-50 flex flex-col gap-1 ${
+                  isDarkMode
+                    ? 'bg-[#0F172A]/98 border-indigo-400/30 text-[#F8FAFF]'
+                    : 'bg-[#F8FAFF]/98 border-indigo-200 text-[#0F172A]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHeaderMenuOpen(false);
+                    setIsGuideOpen(true);
+                  }}
+                  className={`font-ui min-h-[44px] px-3 py-2 rounded-[14px] flex items-center gap-2.5 text-xs font-semibold transition-colors text-left cursor-pointer ${
+                    isDarkMode ? 'hover:bg-[#161E35]' : 'hover:bg-[#EEF2FF]'
+                  }`}
+                >
+                  <HelpCircle className="w-4 h-4 text-indigo-500 dark:text-cyan-300 shrink-0" />
+                  <span>Quick Start Guide</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleTheme();
+                    setIsHeaderMenuOpen(false);
+                  }}
+                  className={`font-ui min-h-[44px] px-3 py-2 rounded-[14px] flex items-center gap-2.5 text-xs font-semibold transition-colors text-left cursor-pointer ${
+                    isDarkMode ? 'hover:bg-[#161E35]' : 'hover:bg-[#EEF2FF]'
+                  }`}
+                >
+                  {isDarkMode ? (
+                    <Sun className="w-4 h-4 text-amber-400 shrink-0" />
+                  ) : (
+                    <Moon className="w-4 h-4 text-indigo-600 shrink-0" />
+                  )}
+                  <span>{isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHeaderMenuOpen(false);
+                    setIsCreditModalOpen(true);
+                  }}
+                  className={`font-ui min-h-[44px] px-3 py-2 rounded-[14px] flex items-center justify-between text-xs font-semibold transition-colors text-left cursor-pointer ${
+                    isDarkMode ? 'hover:bg-[#161E35]' : 'hover:bg-[#EEF2FF]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Zap className="w-4 h-4 text-amber-500 fill-amber-400 shrink-0" />
+                    <span>Daily Credits</span>
+                  </span>
+                  <span className="font-ui tabular-nums font-bold text-amber-500">{credits}⚡</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsHeaderMenuOpen(false);
+                    setIsSavedDrawerOpen(true);
+                  }}
+                  className={`font-ui min-h-[44px] px-3 py-2 rounded-[14px] flex items-center justify-between text-xs font-semibold transition-colors text-left cursor-pointer ${
+                    isDarkMode ? 'hover:bg-[#161E35]' : 'hover:bg-[#EEF2FF]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Bookmark className="w-4 h-4 text-amber-500 shrink-0" />
+                    <span>Saved Content</span>
+                  </span>
+                  <span className="font-ui tabular-nums text-[11px] opacity-75">{savedLessons?.length || 0}</span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </header>
 
@@ -1158,6 +1399,13 @@ export function LandingPage({
       <CreditModal
         isOpen={isCreditModalOpen}
         onClose={() => setIsCreditModalOpen(false)}
+        isDarkMode={isDarkMode}
+      />
+
+      {/* Interactive Onboarding & Feature Tutorial Modal */}
+      <OnboardingGuideModal
+        isOpen={isGuideOpen}
+        onClose={handleCloseGuide}
         isDarkMode={isDarkMode}
       />
     </div>

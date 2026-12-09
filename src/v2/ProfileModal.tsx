@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, Check, Zap, Shield, User, LogOut, LogIn, Sparkles, BookOpen, Camera, Search, RefreshCw, Lock, Trash2, AlertTriangle, Loader2 } from 'lucide-react';
+import { X, Check, Zap, Shield, User, LogOut, LogIn, Sparkles, BookOpen, Camera, Search, RefreshCw, Lock, Trash2, AlertTriangle, Loader2, Palette } from 'lucide-react';
 import { useAuth, DAILY_CREDITS_QUOTA, CREDIT_COSTS } from '../firebase/authContext';
+import { BOARD_THEME_LIST, BOARD_COLOR_STORAGE_KEY, BoardThemeId } from './boardThemes';
 
 interface ProfileModalProps {
   isDarkMode: boolean;
@@ -19,6 +20,15 @@ export function ProfileModal({ isDarkMode, onClose, classLevel, setClassLevel, l
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [selectedBoardColor, setSelectedBoardColor] = useState<BoardThemeId>(() => {
+    const fromProfile = userProfile?.boardColor;
+    if (fromProfile) return fromProfile as BoardThemeId;
+    if (typeof window !== 'undefined') {
+      const saved = localStorage.getItem(BOARD_COLOR_STORAGE_KEY);
+      if (saved) return saved as BoardThemeId;
+    }
+    return 'emerald';
+  });
 
   const classes = [...Array(12)].map((_, i) => `Class ${i + 1}`);
   const languages = [
@@ -35,14 +45,24 @@ export function ProfileModal({ isDarkMode, onClose, classLevel, setClassLevel, l
   const handleClassChange = async (val: string) => {
     setClassLevel(val);
     if (currentUser) {
-      await updateSettings(val, language);
+      await updateSettings(val, language, selectedBoardColor);
     }
   };
 
   const handleLanguageChange = async (val: string) => {
     setLanguage(val);
     if (currentUser) {
-      await updateSettings(classLevel, val);
+      await updateSettings(classLevel, val, selectedBoardColor);
+    }
+  };
+
+  const handleBoardColorChange = async (colorId: BoardThemeId) => {
+    setSelectedBoardColor(colorId);
+    try {
+      localStorage.setItem(BOARD_COLOR_STORAGE_KEY, colorId);
+    } catch (e) {}
+    if (currentUser) {
+      await updateSettings(classLevel, language, colorId);
     }
   };
 
@@ -188,7 +208,7 @@ export function ProfileModal({ isDarkMode, onClose, classLevel, setClassLevel, l
                 <Zap className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
                 <span className="truncate">Remaining Daily Credits</span>
               </span>
-              <span className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm ${
+              <span className={`text-xs font-ui tabular-nums font-bold px-2.5 py-0.5 rounded-full shrink-0 shadow-sm ${
                 credits >= 50 
                   ? (isDarkMode ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-emerald-100 text-emerald-800 border border-emerald-300') 
                   : credits >= 25 
@@ -265,21 +285,21 @@ export function ProfileModal({ isDarkMode, onClose, classLevel, setClassLevel, l
                   <BookOpen className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                   <span>Interactive Lesson</span>
                 </span>
-                <span className="font-bold font-mono text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">50 Credits (Max 2/day)</span>
+                <span className="font-bold font-ui tabular-nums text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">50 Credits (Max 2/day)</span>
               </div>
               <div className="flex items-center justify-between py-0.5 gap-2 min-w-0">
                 <span className="font-sans flex items-center gap-1.5 text-slate-700 dark:text-slate-300 min-w-0 truncate text-[11px] sm:text-xs font-medium">
                   <Camera className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                   <span>Magic Lens Scan</span>
                 </span>
-                <span className="font-bold font-mono text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">25 Credits (Max 4/day)</span>
+                <span className="font-bold font-ui tabular-nums text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">25 Credits (Max 4/day)</span>
               </div>
               <div className="flex items-center justify-between py-0.5 gap-2 min-w-0">
                 <span className="font-sans flex items-center gap-1.5 text-slate-700 dark:text-slate-300 min-w-0 truncate text-[11px] sm:text-xs font-medium">
                   <Search className="w-3.5 h-3.5 text-violet-500 shrink-0" />
                   <span>AI Chalkboard Search</span>
                 </span>
-                <span className="font-bold font-mono text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">10 Credits (Max 10/day)</span>
+                <span className="font-bold font-ui tabular-nums text-amber-600 dark:text-amber-300 text-[11px] sm:text-xs shrink-0 text-right">10 Credits (Max 10/day)</span>
               </div>
               <div className="font-sans mt-1 flex items-center gap-1 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">
                 <RefreshCw className="w-3 h-3 text-indigo-500 shrink-0" />
@@ -322,6 +342,64 @@ export function ProfileModal({ isDarkMode, onClose, classLevel, setClassLevel, l
                 <option key={lang.id} value={lang.id}>{lang.label}</option>
               ))}
             </select>
+          </section>
+
+          {/* Lesson Board Color Picker */}
+          <section className="shrink-0 w-full">
+            <div className="flex items-center justify-between mb-2.5">
+              <h4 className={`font-ui text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-600'}`}>
+                <Palette className="w-3.5 h-3.5 text-indigo-500 dark:text-cyan-400" />
+                <span>Lesson Board Color</span>
+              </h4>
+              <span className={`font-ui text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                isDarkMode ? 'bg-indigo-950/70 text-cyan-300 border border-indigo-700/50' : 'bg-[#EEF2FF] text-indigo-700 border border-indigo-200'
+              }`}>
+                Auto-adjusts fonts & diagrams
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {BOARD_THEME_LIST.map((theme) => {
+                const isSelected = selectedBoardColor === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    onClick={() => handleBoardColorChange(theme.id)}
+                    className={`m3-morph-chip p-2.5 border text-left flex items-center gap-2.5 transition-all m3-spring active:scale-95 cursor-pointer ${
+                      isSelected
+                        ? isDarkMode
+                          ? 'bg-indigo-600/25 border-cyan-400 ring-2 ring-cyan-400/30 text-white'
+                          : 'bg-[#EEF2FF] border-indigo-600 ring-2 ring-indigo-500/20 text-[#0F172A]'
+                        : isDarkMode
+                        ? 'bg-[#161E35]/80 border-indigo-900/60 text-slate-300 hover:border-indigo-500/50'
+                        : 'bg-white border-indigo-200/80 text-[#0F172A] hover:bg-[#EEF2FF]/60'
+                    }`}
+                  >
+                    <div
+                      className="w-9 h-9 rounded-[12px] border border-black/15 dark:border-white/15 shrink-0 flex items-center justify-center shadow-inner relative overflow-hidden"
+                      style={{ backgroundColor: theme.swatchBg }}
+                    >
+                      <span
+                        className="w-4 h-1.5 rounded-full"
+                        style={{ backgroundColor: theme.swatchAccent }}
+                      />
+                      {isSelected && (
+                        <div className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow">
+                          <Check className="w-2.5 h-2.5 stroke-[3]" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-ui text-xs font-bold leading-tight truncate">{theme.name}</div>
+                      <div className={`font-sans text-[10px] leading-tight truncate mt-0.5 ${isDarkMode ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {theme.subtitle}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </section>
           
         </div>

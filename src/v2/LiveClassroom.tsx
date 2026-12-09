@@ -20,6 +20,15 @@ import { useClassroomTools } from './ClassroomToolsProvider';
 import { QuizQuestion } from '../types';
 import { getAudioContext, unlockAudio, smoothAudioBuffer } from './audioManager';
 import { storytellerBgm } from './storyBgmManager';
+import { resolveBoardTheme, BoardTheme } from './boardThemes';
+import { BoardDiagramSvg } from './BoardDiagramSvg';
+import {
+  WhiteboardDrawingCanvas,
+  WhiteboardDrawingToolbar,
+  DrawStroke,
+  DrawTool,
+  StrokeWidthKey,
+} from './WhiteboardDrawingCanvas';
 
 // Official valid Gemini voices: 'Puck', 'Charon', 'Kore', 'Fenrir', 'Zephyr'
 const languageMap: Record<string, { lang: string, voice: string }> = {
@@ -76,18 +85,16 @@ interface LiveClassroomProps {
 }
 
 /**
- * Dedicated Chalkboard Equation & Formula Badge
- * Renders full markdown and KaTeX equations without raw plain-text fallback.
+ * Dedicated Equation & Formula Card
+ * Dynamically adapts contrast, border, and typography to the active board color theme.
  */
-const ChalkboardEquationSpan = ({ equation }: { equation: string }) => {
+const ChalkboardEquationSpan = ({ equation, theme }: { equation: string; theme: BoardTheme }) => {
   const content = React.useMemo(() => {
     if (!equation) return "";
     const trimmed = equation.trim();
-    // If it already has LaTeX delimiters ($ or $$) or markdown syntax, render as-is
     if (trimmed.includes("$") || trimmed.includes("`")) {
       return trimmed;
     }
-    // If it's a math/scientific expression (contains symbols or operators), wrap in $...$
     const isMathExp = /[=+\-^_{}\\/<>≤≥±×÷∫∑√πα-ωΑ-Ω]/.test(trimmed);
     if (isMathExp && !trimmed.includes("**") && !trimmed.includes("#")) {
       return `$${trimmed}$`;
@@ -96,8 +103,8 @@ const ChalkboardEquationSpan = ({ equation }: { equation: string }) => {
   }, [equation]);
 
   return (
-    <span className="text-xs sm:text-sm md:text-base font-bold font-mono text-amber-300 bg-amber-950/70 px-2.5 py-1 sm:px-3 sm:py-1 rounded-lg border border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.25)] inline-flex items-center gap-1.5 shrink-0 max-w-[48%] overflow-x-auto scrollbar-hide">
-      <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0 opacity-80" />
+    <span className={`text-xs sm:text-sm md:text-base font-bold font-ui tabular-nums ${theme.mathCardTextCls} ${theme.mathCardBgCls} px-3 py-1 sm:px-3.5 sm:py-1.5 rounded-2xl border ${theme.mathCardBorderCls} inline-flex items-center gap-1.5 shrink-0 max-w-full sm:max-w-[46%] overflow-x-auto scrollbar-none transition-colors`}>
+      <Sparkles className={`w-3.5 h-3.5 shrink-0 opacity-85 ${theme.mathIconCls}`} />
       <div className="chalk-math-container inline-flex items-center gap-1 leading-none text-xs sm:text-sm">
         <Markdown
           remarkPlugins={[remarkMath, remarkGfm]}
@@ -107,13 +114,13 @@ const ChalkboardEquationSpan = ({ equation }: { equation: string }) => {
               return <span className="inline-flex items-center gap-1">{children}</span>;
             },
             strong({ children }) {
-              return <strong className="font-extrabold text-amber-200">{children}</strong>;
+              return <strong className={`font-extrabold ${theme.strongTextCls}`}>{children}</strong>;
             },
             em({ children }) {
-              return <em className="italic text-cyan-200">{children}</em>;
+              return <em className={theme.emTextCls}>{children}</em>;
             },
             code({ children }) {
-              return <code className="bg-amber-900/60 text-amber-200 px-1 py-0.5 rounded font-mono text-xs">{children}</code>;
+              return <code className={`${theme.codeCls} px-1.5 py-0.5 rounded font-ui text-xs border`}>{children}</code>;
             }
           }}
         >
@@ -139,6 +146,20 @@ interface Blackboard2DProps {
   revealedCount?: number;
   isVisualDiagramsSelected?: boolean;
   isStoryteller?: boolean;
+  theme: BoardTheme;
+  slideKey: string;
+  isDrawingMode: boolean;
+  onToggleDrawingMode: () => void;
+  strokesBySlide: Record<string, DrawStroke[]>;
+  activeTool: DrawTool;
+  setActiveTool: (t: DrawTool) => void;
+  strokeColor: string;
+  setStrokeColor: (c: string) => void;
+  strokeWidthKey: StrokeWidthKey;
+  setStrokeWidthKey: (w: StrokeWidthKey) => void;
+  onAddStroke: (slideKey: string, stroke: DrawStroke) => void;
+  onUndoStroke: (slideKey: string) => void;
+  onClearSlideStrokes: (slideKey: string) => void;
 }
 
 const Blackboard2D = ({ 
@@ -150,9 +171,22 @@ const Blackboard2D = ({
   diagramLabels, 
   mathEquation,
   activeLineIndex = 0,
-  revealedCount,
   isVisualDiagramsSelected = false,
-  isStoryteller = false
+  isStoryteller = false,
+  theme,
+  slideKey,
+  isDrawingMode,
+  onToggleDrawingMode,
+  strokesBySlide,
+  activeTool,
+  setActiveTool,
+  strokeColor,
+  setStrokeColor,
+  strokeWidthKey,
+  setStrokeWidthKey,
+  onAddStroke,
+  onUndoStroke,
+  onClearSlideStrokes,
 }: Blackboard2DProps) => {
   const visibleBullets = bullets;
   const [isZoomed, setIsZoomed] = useState(false);
@@ -163,62 +197,77 @@ const Blackboard2D = ({
   }, [image]);
 
   const displayImage = imgError ? null : image;
-  // In Storyteller mode, images are ALWAYS shown across the board
-  const shouldShowImage = (isStoryteller || isVisualDiagramsSelected) && Boolean(displayImage);
+  const shouldShowPhoto = (isStoryteller || isVisualDiagramsSelected) && Boolean(displayImage);
+  const hasStructuredDiagram =
+    !isStoryteller &&
+    ((Boolean(diagramType) && diagramType !== 'none') ||
+      (Boolean(diagramLabels) && diagramLabels!.length >= 2) ||
+      Boolean(mathEquation && mathEquation.trim().length > 0));
+  const shouldShowVisualPanel = shouldShowPhoto || hasStructuredDiagram;
+  const slideStrokes = strokesBySlide[slideKey] || [];
+  const isMathHeavy = !isStoryteller && (Boolean(mathEquation) || /equation|step|solve|formula|calculate|derivation|algebra|theorem|calculus|math/i.test(heading || ''));
 
   return (
-    <div className={`w-full h-full ${
-      isStoryteller
-        ? 'bg-gradient-to-br from-[#1d0e33] via-[#120726] to-[#0a0316] border-2 sm:border-[5px] md:border-[6px] border-[#3e1d6e] ring-1 ring-purple-400/40 rounded-[28px] sm:rounded-[32px] landscape:border-2 landscape:rounded-[18px] shadow-[inset_0_0_80px_rgba(40,12,70,0.85),_0_18px_45px_rgba(15,23,42,0.45)]'
-        : 'bg-gradient-to-br from-[#0c201a] via-[#091a15] to-[#061410] border-2 sm:border-[5px] md:border-[6px] border-[#1d2d25] ring-1 ring-emerald-500/25 rounded-[28px] sm:rounded-[32px] landscape:border-2 landscape:rounded-[18px] shadow-[inset_0_0_70px_rgba(0,0,0,0.85),_0_18px_40px_rgba(15,23,42,0.4)]'
-    } relative overflow-hidden flex flex-col p-3 sm:p-4 md:p-6 landscape:p-2 select-text m3-spring`}>
-      {/* Background stardust or chalk grain texture */}
-      {isStoryteller ? (
-        <div className="absolute inset-0 opacity-[0.16] pointer-events-none bg-[radial-gradient(#f3e8ff_1px,transparent_1px)] [background-size:22px_22px]" />
-      ) : (
-        <div className="absolute inset-0 opacity-[0.08] pointer-events-none bg-[radial-gradient(#ffffff_1px,transparent_1px)] [background-size:18px_18px]" />
-      )}
-      
-      {/* Tray at bottom: Enchanted Crystal Runes for Storyteller mode, or chalk sticks */}
-      <div className={`absolute bottom-0 left-0 right-0 h-1.5 sm:h-2.5 landscape:h-1.5 ${
-        isStoryteller ? 'bg-[#261343] border-t border-[#4c2482]' : 'bg-[#17251e] border-t border-[#23382d]'
-      } flex items-center px-4 sm:px-8 gap-2.5 sm:gap-4 z-20`}>
+    <div className={`w-full h-full ${theme.boardContainerCls} rounded-[28px] sm:rounded-[32px] landscape:border-2 landscape:rounded-[18px] relative overflow-hidden flex flex-col p-3 sm:p-4 md:p-6 landscape:p-2 select-text m3-spring transition-colors duration-300`}>
+      {/* Background texture */}
+      <div
+        className={`absolute inset-0 ${theme.grainOpacity} pointer-events-none`}
+        style={{
+          backgroundImage: `radial-gradient(${theme.grainColor} 1px, transparent 1px)`,
+          backgroundSize: isStoryteller ? '22px 22px' : '18px 18px',
+        }}
+      />
+
+      {/* Interactive Freehand Drawing Canvas Overlay */}
+      <WhiteboardDrawingCanvas
+        slideKey={slideKey}
+        theme={theme}
+        isDrawingMode={isDrawingMode}
+        strokesBySlide={strokesBySlide}
+        activeTool={activeTool}
+        strokeColor={strokeColor}
+        strokeWidthKey={strokeWidthKey}
+        onAddStroke={onAddStroke}
+      />
+
+      {/* Tray at bottom */}
+      <div className={`absolute bottom-0 left-0 right-0 h-1.5 sm:h-2.5 landscape:h-1.5 ${theme.trayCls} flex items-center px-4 sm:px-8 gap-2.5 sm:gap-4 z-20`}>
         {isStoryteller ? (
           <>
-            <div className="w-5 sm:w-8 h-1 bg-amber-400 rounded-full shadow-[0_0_6px_rgba(251,191,36,0.8)]" title="Golden Story Quill" />
-            <div className="w-6 sm:w-10 h-1 bg-purple-400 rounded-full shadow-[0_0_6px_rgba(192,132,252,0.8)]" title="Amethyst Rune" />
-            <div className="w-5 sm:w-7 h-1 bg-rose-400 rounded-full shadow-[0_0_6px_rgba(251,113,133,0.8)]" title="Ruby Spark" />
-            <div className="w-6 sm:w-9 h-1 bg-cyan-300 rounded-full shadow-[0_0_6px_rgba(103,232,249,0.8)]" title="Starlight Crystal" />
+            <div className="w-5 sm:w-8 h-1 bg-amber-400 rounded-full shadow-[0_0_6px_rgba(251,191,36,0.8)]" />
+            <div className="w-6 sm:w-10 h-1 bg-purple-400 rounded-full shadow-[0_0_6px_rgba(192,132,252,0.8)]" />
+            <div className="w-5 sm:w-7 h-1 bg-rose-400 rounded-full shadow-[0_0_6px_rgba(251,113,133,0.8)]" />
+            <div className="w-6 sm:w-9 h-1 bg-cyan-300 rounded-full shadow-[0_0_6px_rgba(103,232,249,0.8)]" />
           </>
         ) : (
           <>
-            <div className="w-6 sm:w-10 h-1 bg-white/90 rounded-full shadow-sm" />
-            <div className="w-5 sm:w-7 h-1 bg-amber-200/90 rounded-full shadow-sm" />
-            <div className="w-6 sm:w-8 h-1 bg-emerald-200/90 rounded-full shadow-sm" />
-            <div className="w-5 sm:w-7 h-1 bg-cyan-200/90 rounded-full shadow-sm" />
+            <div className={`w-6 sm:w-10 h-1 rounded-full shadow-sm ${theme.isLight ? 'bg-indigo-600/80' : 'bg-white/90'}`} />
+            <div className="w-5 sm:w-7 h-1 bg-amber-400 rounded-full shadow-sm" />
+            <div className="w-6 sm:w-8 h-1 bg-emerald-400 rounded-full shadow-sm" />
+            <div className="w-5 sm:w-7 h-1 bg-cyan-400 rounded-full shadow-sm" />
           </>
         )}
       </div>
 
       <div className="relative z-10 w-full h-full flex flex-col min-h-0">
-        {/* Title & Header: In Storyteller mode, show a golden story badge and strictly ZERO math formulas */}
-        {heading && (
-          <div className={`border-b ${
-            isStoryteller ? 'border-purple-500/30' : 'border-emerald-500/20'
-          } pb-1 sm:pb-1.5 landscape:pb-0.5 mb-1 sm:mb-1.5 landscape:mb-1 shrink-0 flex flex-row items-center justify-between gap-1.5 sm:gap-2 flex-nowrap`}>
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-              {isStoryteller && (
-                <span className="font-ui shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-sm animate-pulse">
-                  📖 Story Adventure
-                </span>
-              )}
-              <motion.div 
+        {/* Redesigned Board Header + Drawing Tools */}
+        <div className={`border-b ${theme.headerBorderCls} pb-1.5 sm:pb-2 landscape:pb-1 mb-1.5 sm:mb-2 landscape:mb-1 shrink-0 flex flex-row items-center justify-between gap-2 flex-wrap`}>
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {isStoryteller ? (
+              <span className="font-ui shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/40 shadow-sm">
+                📖 Story Adventure
+              </span>
+            ) : (
+              <span className={`font-ui shrink-0 hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${theme.subBadgeCls}`}>
+                {isMathHeavy ? '📐 Math Focus' : '✦ Key Notes'}
+              </span>
+            )}
+            {heading && (
+              <motion.div
                 initial={{ opacity: 0, y: -4 }}
                 animate={{ opacity: 1, y: 0 }}
                 key={heading}
-                className={`font-display text-sm sm:text-lg md:text-2xl landscape:text-sm font-extrabold ${
-                  isStoryteller ? 'text-amber-100' : 'text-white'
-                } tracking-[-0.03em] leading-[1.1] drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)] truncate max-w-[65%] landscape:max-w-[60%]`}
+                className={`font-display text-sm sm:text-xl md:text-2xl landscape:text-sm font-extrabold ${theme.headingColorCls} tracking-[-0.025em] leading-[1.15] truncate`}
                 title={typeof heading === 'string' ? heading : undefined}
               >
                 <Markdown
@@ -231,18 +280,38 @@ const Blackboard2D = ({
                   {heading}
                 </Markdown>
               </motion.div>
-            </div>
-            {/* STRICT RULE: Zero formulas in Storyteller mode! */}
-            {!isStoryteller && mathEquation && (
-              <ChalkboardEquationSpan equation={mathEquation} />
             )}
           </div>
-        )}
+
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            {/* STRICT RULE: Zero formulas in Storyteller mode! */}
+            {!isStoryteller && mathEquation && (
+              <ChalkboardEquationSpan equation={mathEquation} theme={theme} />
+            )}
+
+            {/* Freehand Sketch Tools Bar */}
+            <WhiteboardDrawingToolbar
+              theme={theme}
+              isDrawingMode={isDrawingMode}
+              onToggleDrawingMode={onToggleDrawingMode}
+              activeTool={activeTool}
+              setActiveTool={setActiveTool}
+              strokeColor={strokeColor}
+              setStrokeColor={setStrokeColor}
+              strokeWidthKey={strokeWidthKey}
+              setStrokeWidthKey={setStrokeWidthKey}
+              canUndo={slideStrokes.length > 0}
+              hasStrokes={slideStrokes.length > 0}
+              onUndo={() => onUndoStroke(slideKey)}
+              onClear={() => onClearSlideStrokes(slideKey)}
+            />
+          </div>
+        </div>
 
         {/* Content Area: Side-by-side on desktop/landscape with zero overlap */}
-        <div className="flex-1 flex flex-col landscape:flex-row md:flex-row gap-1.5 sm:gap-2 md:gap-4 min-h-0">
-          {/* Bullets / Story beats list */}
-          <div className={`flex-1 flex flex-col justify-start gap-1 sm:gap-1.5 landscape:gap-0.5 overflow-y-auto pr-1 sm:pr-2 pb-16 sm:pb-20 landscape:pb-4 custom-chalk-scrollbar ${shouldShowImage ? 'w-full landscape:w-7/12 md:w-7/12' : 'w-full'}`}>
+        <div className="flex-1 flex flex-col landscape:flex-row md:flex-row gap-2 sm:gap-3 md:gap-4 min-h-0">
+          {/* Redesigned Main Points / Math Steps List */}
+          <div className={`flex-1 flex flex-col justify-start gap-1.5 sm:gap-2 landscape:gap-1 overflow-y-auto pr-1 sm:pr-2 pb-16 sm:pb-20 landscape:pb-4 custom-chalk-scrollbar ${shouldShowVisualPanel ? 'w-full landscape:w-7/12 md:w-7/12' : 'w-full'}`}>
             <AnimatePresence mode="popLayout">
               {visibleBullets.map((b: string, i: number) => {
                 const isActive = activeLineIndex === -1 ? false : i === activeLineIndex;
@@ -252,26 +321,14 @@ const Blackboard2D = ({
                     initial={{ opacity: 0, x: -8 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.18, ease: "easeOut" }}
-                    className={`font-sans text-xs sm:text-sm md:text-base landscape:text-[11px] sm:landscape:text-xs font-normal flex items-start gap-2 sm:gap-2.5 leading-[1.6] landscape:leading-snug rounded-[18px] px-2.5 py-1.5 sm:px-3.5 sm:py-2 landscape:py-1 landscape:px-2.5 transition-all m3-spring ${
-                      isStoryteller
-                        ? (isActive 
-                            ? 'bg-purple-900/80 text-amber-50 shadow-lg border border-amber-400/60 ring-1 ring-amber-400/30' 
-                            : 'bg-purple-950/40 text-purple-100 hover:bg-purple-900/40 border border-purple-500/20')
-                        : (isActive 
-                            ? 'bg-emerald-950/75 text-emerald-100 shadow-md border border-emerald-400/50' 
-                            : 'text-slate-100 hover:bg-white/5 border border-transparent')
+                    className={`font-sans text-xs sm:text-sm md:text-[15px] landscape:text-[11px] sm:landscape:text-xs font-normal flex items-start gap-2.5 sm:gap-3 leading-[1.6] landscape:leading-snug rounded-[18px] px-3 py-2 sm:px-4 sm:py-2.5 landscape:py-1.5 landscape:px-3 transition-all m3-spring ${
+                      isActive ? `${theme.bulletActiveBgCls} ${theme.bulletActiveTextCls}` : `${theme.bulletBgCls} ${theme.bulletTextCls}`
                     }`}
                   >
-                    <span className={`mt-0.5 shrink-0 inline-flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[10px] sm:text-xs font-bold transition-all ${
-                      isStoryteller
-                        ? (isActive 
-                            ? 'bg-amber-400 text-slate-950 shadow-[0_0_10px_rgba(251,191,36,0.9)] scale-110' 
-                            : 'bg-purple-900/90 text-amber-300 border border-amber-400/30')
-                        : (isActive 
-                            ? 'bg-emerald-400 text-slate-950 shadow-[0_0_8px_rgba(52,211,153,0.8)] scale-105' 
-                            : 'bg-emerald-950/80 text-amber-300 border border-amber-500/30')
+                    <span className={`font-ui mt-0.5 shrink-0 inline-flex items-center justify-center w-5 h-5 sm:w-6 sm:h-6 rounded-full text-[10px] sm:text-xs font-extrabold transition-all tabular-nums ${
+                      isActive ? theme.indexActiveBadgeCls : theme.indexBadgeCls
                     }`}>
-                      {isStoryteller ? (['✨', '🌟', '⚔️', '🧭', '💎', '🎉'][i % 6]) : '✦'}
+                      {isStoryteller ? (['✨', '🌟', '⚔️', '🧭', '💎', '🎉'][i % 6]) : isMathHeavy ? `${i + 1}` : '✦'}
                     </span>
                     <div className="flex-1 chalk-markdown tracking-normal font-sans">
                       <Markdown
@@ -282,15 +339,15 @@ const Blackboard2D = ({
                             return <p className="inline m-0">{children}</p>;
                           },
                           strong({ children }) {
-                            return <strong className={isStoryteller ? "font-bold text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" : "font-bold text-amber-300 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)]"}>{children}</strong>;
+                            return <strong className={theme.strongTextCls}>{children}</strong>;
                           },
                           em({ children }) {
-                            return <em className={isStoryteller ? "italic text-pink-300" : "italic text-cyan-200"}>{children}</em>;
+                            return <em className={theme.emTextCls}>{children}</em>;
                           },
                           code(props) {
                             const { children } = props as any;
                             return (
-                              <code className={`${isStoryteller ? 'bg-purple-950/90 text-amber-300 border-amber-500/30' : 'bg-emerald-950/90 text-yellow-300 border-yellow-500/30'} font-mono px-1.5 py-0.5 rounded border text-xs sm:text-sm`}>
+                              <code className={`${theme.codeCls} font-ui font-semibold px-1.5 py-0.5 rounded border text-xs sm:text-sm`}>
                                 {children}
                               </code>
                             );
@@ -305,55 +362,69 @@ const Blackboard2D = ({
               })}
             </AnimatePresence>
             {visibleBullets.length === 0 && (
-              <div className="text-slate-400 font-sans text-xs sm:text-base italic mt-4">
-                {isStoryteller ? "Opening the grand storybook..." : "Preparing chalkboard notes..."}
+              <div className={`font-sans text-xs sm:text-base italic mt-4 ${theme.isLight ? 'text-slate-500' : 'text-slate-400'}`}>
+                {isStoryteller ? "Opening the storybook..." : "Preparing board notes..."}
               </div>
             )}
           </div>
 
-          {/* Picture Panel: ALWAYS clearly visible in Storyteller mode, with zero overlapping components */}
-          {shouldShowImage && displayImage && (
+          {/* Meaningful Visuals Panel: High-Res Story/Concept Picture OR Structured Vector Diagram */}
+          {shouldShowVisualPanel && (
             <motion.div 
-              initial={{ opacity: 0, scale: 0.92 }}
+              initial={{ opacity: 0, scale: 0.94 }}
               animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.45 }}
-              className="w-full landscape:w-5/12 md:w-5/12 h-44 sm:h-64 landscape:h-full md:h-full flex flex-col items-center justify-center p-0.5 sm:p-2 shrink-0 relative group min-h-0"
+              transition={{ duration: 0.35 }}
+              className="w-full landscape:w-5/12 md:w-5/12 h-44 sm:h-64 landscape:h-full md:h-full flex flex-col items-center justify-center p-0.5 sm:p-1.5 shrink-0 relative group min-h-0"
             >
-              <div className={`relative w-full h-full flex flex-col items-center justify-center ${
-                isStoryteller 
-                  ? 'bg-purple-950/70 border-2 border-amber-400/40 shadow-[0_8px_30px_rgba(0,0,0,0.8)]' 
-                  : 'bg-slate-950/60 border border-white/20 shadow-2xl'
-              } rounded-[22px] p-1.5 landscape:p-1 sm:p-2.5 overflow-hidden`}>
+              <div className={`relative w-full h-full flex flex-col items-center justify-center ${theme.visualCardCls} rounded-[22px] p-1.5 landscape:p-1 sm:p-2.5 overflow-hidden`}>
                 <div className="relative w-full flex-1 flex items-center justify-center overflow-hidden rounded-[16px]">
-                  <img 
-                    src={displayImage} 
-                    onError={() => setImgError(true)}
-                    onClick={() => setIsZoomed(true)}
-                    className="w-full h-full object-cover rounded-[16px] cursor-zoom-in hover:brightness-105 transition-all shadow-inner" 
-                    alt={imageCaption || (isStoryteller ? "Storybook adventure illustration" : "Chalkboard lesson illustration")} 
-                    title="Click to view full-resolution visual"
-                  />
-                  {isStoryteller && (
-                    <div className="font-ui absolute top-1.5 left-1.5 px-2.5 py-0.5 bg-black/70 backdrop-blur-md rounded-full border border-amber-400/50 text-[10px] text-amber-300 font-semibold flex items-center gap-1 shadow-md">
-                      ✨ Story Scene
-                    </div>
+                  {shouldShowPhoto && displayImage ? (
+                    <>
+                      <img 
+                        src={displayImage} 
+                        onError={() => setImgError(true)}
+                        onClick={() => !isDrawingMode && setIsZoomed(true)}
+                        className="w-full h-full object-cover rounded-[16px] cursor-zoom-in hover:brightness-105 transition-all shadow-inner" 
+                        alt={imageCaption || (isStoryteller ? "Storybook adventure illustration" : "Chalkboard lesson illustration")} 
+                        title="Click to view full-resolution visual"
+                      />
+                      {isStoryteller && (
+                        <div className="font-ui absolute top-1.5 left-1.5 px-2.5 py-0.5 bg-black/70 backdrop-blur-md rounded-full border border-amber-400/50 text-[10px] text-amber-300 font-semibold flex items-center gap-1 shadow-md">
+                          ✨ Story Scene
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <BoardDiagramSvg
+                      heading={heading}
+                      diagramType={diagramType}
+                      diagramLabels={diagramLabels}
+                      bullets={visibleBullets}
+                      mathEquation={!isStoryteller ? mathEquation : undefined}
+                      theme={theme}
+                    />
                   )}
                 </div>
+
                 <div className="mt-1.5 w-full flex items-center justify-between gap-2 px-1 shrink-0">
-                  <span className="font-sans text-[10px] sm:text-xs text-amber-200/95 font-medium truncate flex-1">
-                    {imageCaption || (isStoryteller ? "Storybook Scene" : (diagramType && diagramType !== 'none' ? `Visual Diagram: ${diagramType}` : "Visual Diagram"))}
+                  <span className={`font-ui text-[10px] sm:text-xs font-semibold truncate flex-1 ${theme.visualCaptionCls}`}>
+                    {shouldShowPhoto && displayImage
+                      ? (imageCaption || (isStoryteller ? "Storybook Scene" : "Concept Visual"))
+                      : (imageCaption || (isMathHeavy ? "Visual Model & Steps" : "Concept Visual Breakdown"))}
                   </span>
-                  <button 
-                    type="button"
-                    onClick={() => setIsZoomed(true)}
-                    className={`font-ui text-[10px] sm:text-xs ${
-                      isStoryteller 
-                        ? 'text-amber-300 hover:text-white bg-purple-900/90 hover:bg-purple-800 border-purple-500/50' 
-                        : 'text-cyan-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 border-slate-700'
-                    } px-2.5 py-1 rounded-full border shrink-0 m3-spring active:scale-95`}
-                  >
-                    Zoom
-                  </button>
+                  {shouldShowPhoto && displayImage && (
+                    <button 
+                      type="button"
+                      onClick={() => setIsZoomed(true)}
+                      className={`font-ui text-[10px] sm:text-xs px-2.5 py-1 rounded-full border shrink-0 m3-spring active:scale-95 cursor-pointer ${
+                        theme.isLight
+                          ? 'bg-[#EEF2FF] hover:bg-indigo-100 text-indigo-800 border-indigo-200'
+                          : 'text-cyan-300 hover:text-white bg-slate-800/80 hover:bg-slate-700 border-slate-700'
+                      }`}
+                    >
+                      Zoom
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -407,7 +478,7 @@ export function LiveClassroom({
   onPreClassEnter, 
   isDarkMode = true 
 }: LiveClassroomProps) {
-  const { getIdToken, currentUser, openAuthModal } = useAuth();
+  const { getIdToken, currentUser, userProfile, openAuthModal } = useAuth();
   const { openCalculator, openSearch, openMagicChoice } = useClassroomTools();
   const [isReady, setIsReady] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -490,6 +561,43 @@ export function LiveClassroom({
       currentPersona.toLowerCase().includes("story teller")
     )
   );
+
+  // Active Board Color Theme & Freehand Drawing State
+  const activeBoardTheme = resolveBoardTheme(userProfile?.boardColor, isStoryteller);
+  const [isDrawingMode, setIsDrawingMode] = useState(false);
+  const [strokesBySlide, setStrokesBySlide] = useState<Record<string, DrawStroke[]>>({});
+  const [activeDrawTool, setActiveDrawTool] = useState<DrawTool>('pen');
+  const [drawStrokeColor, setDrawStrokeColor] = useState<string>(() => activeBoardTheme.defaultInkColor);
+  const [drawStrokeWidth, setDrawStrokeWidth] = useState<StrokeWidthKey>('md');
+
+  useEffect(() => {
+    setDrawStrokeColor(activeBoardTheme.defaultInkColor);
+  }, [activeBoardTheme.id]);
+
+  const handleAddStroke = useCallback((slideKey: string, stroke: DrawStroke) => {
+    setStrokesBySlide((prev) => ({
+      ...prev,
+      [slideKey]: [...(prev[slideKey] || []), stroke],
+    }));
+  }, []);
+
+  const handleUndoStroke = useCallback((slideKey: string) => {
+    setStrokesBySlide((prev) => {
+      const existing = prev[slideKey] || [];
+      if (existing.length === 0) return prev;
+      return {
+        ...prev,
+        [slideKey]: existing.slice(0, -1),
+      };
+    });
+  }, []);
+
+  const handleClearSlideStrokes = useCallback((slideKey: string) => {
+    setStrokesBySlide((prev) => ({
+      ...prev,
+      [slideKey]: [],
+    }));
+  }, []);
 
   // Fullscreen tracking
   const toggleFullScreen = async () => {
@@ -1116,79 +1224,84 @@ export function LiveClassroom({
         const topic = lessonData?.config?.topic || lessonData?.title || "Interactive Lesson";
         const fallbackSteps = [
           {
-            timestamp: "Slide 1: The Core Mystery",
-            teacherGesture: "thinking",
-            spokenDialogue: `Have you ever wondered what actually makes ${topic} so fascinating? Let us uncover the mystery right here on the blackboard!`,
-            bubbleCaption: `Unlocking the core mystery of ${topic}`,
+            timestamp: "Slide 1: Core Overview",
+            teacherGesture: "explaining",
+            spokenDialogue: `Let us begin with the core definition and purpose of ${topic}. Notice how the central concept anchors the rest of the lesson.`,
+            bubbleCaption: `Core overview of ${topic}`,
             whiteboardContent: {
-              heading: `${topic}: The Core Mystery`,
+              heading: `${topic}: Core Overview`,
               bulletPoints: [
-                `**Core Question**: What fundamentally defines ${topic}?`,
-                "**The Central Dilemma**: How does this principle operate in nature?",
-                "**Significance**: Why this discovery changed our understanding"
+                `**Core Definition**: What fundamentally defines ${topic}`,
+                "**Governing Context**: How this principle operates in practice",
+                "**Key Purpose**: Why this concept is essential to understand"
               ],
-              diagramType: "none"
+              diagramType: "concept_map",
+              diagramLabels: ["Definition", "Mechanism", "Application"]
             }
           },
           {
             timestamp: "Slide 2: Foundations & Principles",
             teacherGesture: "explaining",
-            spokenDialogue: `Now, let us establish the foundational principles of ${topic}. Notice how each key definition connects seamlessly.`,
+            spokenDialogue: `Now let us examine the foundational principles of ${topic}. Each key variable links directly to the system structure.`,
             bubbleCaption: `Essential foundations of ${topic}`,
             whiteboardContent: {
               heading: "Key Foundations & Terms",
               bulletPoints: [
-                "**Primary Axiom**: Core rules and foundational definitions",
-                "**Active Variables**: How energy, force, or logic flows through the system",
-                "**Boundary Conditions**: Key operational constraints to remember"
+                "**Primary Rule**: Core rules and formal definitions",
+                "**Active Variables**: How force, logic, or energy flows through the system",
+                "**Boundary Conditions**: Key operational constraints to verify"
               ],
-              diagramType: "none"
+              diagramType: "process_flow",
+              diagramLabels: ["Input", "System Rule", "Outcome"]
             }
           },
           {
             timestamp: "Slide 3: Deep Dive & Derivation",
             teacherGesture: "writing",
-            spokenDialogue: `Here is the heart of the lesson. Follow the derivation step-by-step on the chalkboard!`,
+            spokenDialogue: `Follow the step-by-step derivation and governing mathematical relationship on the board.`,
             bubbleCaption: `Step-by-step deep dive into ${topic}`,
             whiteboardContent: {
-              heading: "Deep Dive & Mechanism",
+              heading: "Step-by-Step Mechanism",
               bulletPoints: [
-                "**Step 1**: Isolate the principal equations or core mechanism",
+                "**Step 1**: Isolate the principal parameters and given state",
                 "**Step 2**: Apply the governing scientific law or formula",
-                "**Step 3**: Arrive at the exact quantitative or structural outcome"
+                "**Step 3**: Compute and verify the quantitative or structural result"
               ],
               mathEquation: "f(x) = \\sum_{i=1}^n a_i x^i",
-              diagramType: "none"
+              diagramType: "process_flow",
+              diagramLabels: ["Parameters", "Governing Law", "Verified Result"]
             }
           },
           {
-            timestamp: "Slide 4: Real-World Demonstration",
+            timestamp: "Slide 4: Practical Applications",
             teacherGesture: "pointing_whiteboard",
-            spokenDialogue: `Where do we see this in the real world? From engineering to nature, this principle governs real-world behavior!`,
+            spokenDialogue: `Here is how ${topic} applies directly in real-world engineering, science, and standard problem scenarios.`,
             bubbleCaption: `Real-world applications of ${topic}`,
             whiteboardContent: {
-              heading: "Real-World Applications",
+              heading: "Practical Applications",
               bulletPoints: [
-                "**Practical Engineering**: Modern industrial and technological uses",
-                "**Nature & Environment**: Observable phenomena in everyday life",
-                "**Case Study**: Concrete evidence you can test and observe"
+                "**Applied Engineering**: Modern industrial and technological uses",
+                "**Natural Systems**: Observable phenomena in everyday environments",
+                "**Worked Evidence**: Concrete conditions you can analyze"
               ],
-              diagramType: "none"
+              diagramType: "anatomy_chart",
+              diagramLabels: ["Source", "Process", "Application"]
             }
           },
           {
-            timestamp: "Slide 5: Pro-Tips & Master Summary",
-            teacherGesture: "celebrating",
-            spokenDialogue: `To ace this topic, keep these golden takeaways and common pitfalls in mind. Outstanding focus today!`,
-            bubbleCaption: `Master summary and key exam takeaways`,
+            timestamp: "Slide 5: Summary & Key Checks",
+            teacherGesture: "explaining",
+            spokenDialogue: `Review these essential takeaways and verification checks so you avoid common analytical mistakes.`,
+            bubbleCaption: `Summary and key verification checks`,
             whiteboardContent: {
-              heading: "SUMMARY & PRO-TIPS",
+              heading: "Summary & Verification Checks",
               bulletPoints: [
-                "**Golden Rule**: Master the first principle before memorizing formulas",
-                "**Common Pitfall**: Don't confuse the underlying causes with secondary effects",
-                "**High-Yield Tip**: Always verify boundary conditions and units"
+                "**First Principle**: Establish underlying assumptions before applying formulas",
+                "**Common Error**: Distinguish root causes from secondary effects",
+                "**Verification**: Always check units and boundary conditions"
               ],
-              diagramType: "none"
+              diagramType: "concept_map",
+              diagramLabels: ["Assumptions", "Derivation", "Units Check"]
             }
           }
         ];
@@ -1431,32 +1544,31 @@ export function LiveClassroom({
         }`}>
           
           {/* TOP CLASSROOM NAVIGATION BAR - Clean, Mobile & Landscape Optimized */}
-          <header className={`h-11 sm:h-14 landscape:h-9 border-b backdrop-blur-xl px-2 sm:px-4 landscape:px-2.5 flex items-center justify-between shrink-0 z-30 shadow-sm ${
+          <header className={`h-12 sm:h-14 landscape:h-10 border-b backdrop-blur-xl px-2 sm:px-4 landscape:px-2.5 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 z-30 shadow-sm overflow-hidden ${
             isDarkMode
               ? 'bg-[#0F172A]/95 border-indigo-900/50 text-[#F8FAFF]'
               : 'bg-[#EEF2FF]/95 border-indigo-200/80 text-[#0F172A]'
           }`}>
-            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <img
                 src="/assets/aistudio/file_0000000093f4820ab669d2106aca59f7_d9cc0e61.png"
                 alt="ClassroomLM Logo"
                 className="w-6 h-6 sm:w-7 sm:h-7 landscape:w-5 landscape:h-5 rounded-xl object-cover shrink-0 shadow-sm"
               />
-              <div className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-              <h2 className="font-display text-xs sm:text-sm md:text-base font-bold tracking-[-0.03em] leading-[1.1] truncate max-w-[115px] xs:max-w-[165px] sm:max-w-none">
+              <h2 className="font-display text-xs sm:text-sm md:text-base font-bold tracking-[-0.03em] leading-[1.1] truncate min-w-0">
                 {lessonData?.title || "ClassroomLM Live Session"}
               </h2>
-              <span className={`font-ui text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-medium hidden md:inline shrink-0 border ${
+              <span className={`font-ui text-[10px] sm:text-xs px-2.5 py-0.5 rounded-full font-medium hidden lg:inline shrink-0 border ${
                 isDarkMode
                   ? 'bg-indigo-950/70 text-indigo-300 border-indigo-700/50'
                   : 'bg-white/90 text-indigo-700 border-indigo-200'
               }`}>
-                {lessonData?.config?.classLevel || "Class 10"} • {currentLanguage}
+                {lessonData?.config?.classLevel || "Class 10"} · {currentLanguage}
               </span>
             </div>
 
             {/* Center Switcher: Slides vs Quiz */}
-            <div className={`flex items-center rounded-full p-0.5 sm:p-1 border shadow-inner ${
+            <div className={`flex items-center rounded-full p-0.5 sm:p-1 border shadow-inner shrink-0 ${
               isDarkMode
                 ? 'bg-[#161E35] border-indigo-900/60'
                 : 'bg-[#F1F5F9] border-indigo-200/80'
@@ -1464,16 +1576,16 @@ export function LiveClassroom({
               <button
                 type="button"
                 onClick={() => setIsQuizActive(false)}
-                className={`font-ui rounded-full px-2.5 sm:px-3.5 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer ${
+                className={`font-ui rounded-full px-2 sm:px-3 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                   !isQuizActive
                     ? 'bg-[#0F172A] dark:bg-indigo-600 text-white shadow-md'
                     : isDarkMode ? 'text-slate-400 hover:text-white' : 'text-slate-600 hover:text-[#0F172A]'
                 }`}
                 title="View lesson blackboard slides"
               >
-                <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                <span className="hidden xs:inline">Slides</span>
-                <span>({currentStepIndex + 1}/{Math.max(1, timeline.length)})</span>
+                <BookOpen className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Slides</span>
+                <span className="tabular-nums">({currentStepIndex + 1}/{Math.max(1, timeline.length)})</span>
               </button>
               <button
                 type="button"
@@ -1483,7 +1595,7 @@ export function LiveClassroom({
                     fetchFreshQuiz();
                   }
                 }}
-                className={`font-ui rounded-full px-2.5 sm:px-3.5 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 cursor-pointer ${
+                className={`font-ui rounded-full px-2 sm:px-3 py-1 landscape:py-0.5 text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 cursor-pointer whitespace-nowrap ${
                   isQuizActive
                     ? 'bg-gradient-to-r from-cyan-400 to-indigo-500 text-slate-950 font-bold shadow-md'
                     : currentStepIndex >= timeline.length - 1
@@ -1492,15 +1604,15 @@ export function LiveClassroom({
                 }`}
                 title="Take 3-5 assessment questions based on this lesson"
               >
-                <Award className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                <Award className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span>Quiz</span>
                 {quizQuestions.length > 0 && (
-                  <span className="text-[10px] opacity-80">({quizQuestions.length} Qs)</span>
+                  <span className="hidden md:inline text-[10px] opacity-80 tabular-nums">({quizQuestions.length} Qs)</span>
                 )}
               </button>
             </div>
             
-            <div className="flex items-center gap-1 sm:gap-2 md:gap-2.5 shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
               {/* Storyteller Background Music Toggle (Active strictly in Storyteller persona) */}
               {isStoryteller && (
                 <button
@@ -1509,14 +1621,15 @@ export function LiveClassroom({
                     const unmuted = storytellerBgm.toggleMute();
                     setIsStoryBgmActive(unmuted);
                   }}
-                  className={`font-ui px-2.5 sm:px-3 py-1 landscape:py-0.5 rounded-full text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 shadow-sm shrink-0 cursor-pointer ${
+                  className={`font-ui px-2 sm:px-2.5 py-1 landscape:py-0.5 rounded-full text-[10px] sm:text-xs font-semibold m3-spring active:scale-95 transition-all flex items-center gap-1 shadow-sm shrink-0 cursor-pointer whitespace-nowrap ${
                     isStoryBgmActive 
-                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-400/50 hover:bg-amber-500/30 ring-1 ring-amber-400/30' 
+                      ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-400/50 hover:bg-amber-500/30' 
                       : isDarkMode ? 'bg-slate-800 text-slate-400 border border-slate-700 hover:text-white' : 'bg-[#F1F5F9] text-slate-600 border border-slate-200'
                   }`}
                   title={isStoryBgmActive ? "Story Music Playing (Low Volume) - Click to Mute" : "Story Music Muted - Click to Play"}
                 >
-                  <span>{isStoryBgmActive ? "🎵 Music: On" : "🔇 Music: Off"}</span>
+                  <span className="sm:hidden">{isStoryBgmActive ? "🎵" : "🔇"}</span>
+                  <span className="hidden sm:inline">{isStoryBgmActive ? "🎵 Music" : "🔇 Muted"}</span>
                 </button>
               )}
 
@@ -1525,11 +1638,12 @@ export function LiveClassroom({
                 <button
                   type="button"
                   onClick={() => setShowLandscapeTip(prev => !prev)}
-                  className="font-ui px-2.5 py-1 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-400/40 flex items-center gap-1 shrink-0 hover:bg-cyan-500/25 m3-spring active:scale-95 transition-all"
+                  className="font-ui w-8 h-8 sm:w-auto sm:h-auto sm:px-2.5 sm:py-1 rounded-full text-[10px] font-semibold bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-400/40 flex items-center justify-center gap-1 shrink-0 hover:bg-cyan-500/25 m3-spring active:scale-95 transition-all"
                   title="Rotate your screen for the best experience"
+                  aria-label="Rotate screen tip"
                 >
-                  <RotateCcw className="w-3 h-3 text-cyan-500 dark:text-cyan-400 animate-spin [animation-duration:4s]" />
-                  <span className="hidden xs:inline">Rotate screen</span>
+                  <RotateCcw className="w-3.5 h-3.5 text-cyan-500 dark:text-cyan-400" />
+                  <span className="hidden md:inline">Rotate</span>
                 </button>
               )}
 
@@ -1542,6 +1656,7 @@ export function LiveClassroom({
                     : 'bg-white/90 hover:bg-indigo-50 text-[#0F172A] border-indigo-200'
                 }`}
                 title={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
+                aria-label={isFullscreen ? "Exit Fullscreen" : "Enter Fullscreen"}
               >
                 {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" /> : <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />}
               </button>
@@ -1549,11 +1664,12 @@ export function LiveClassroom({
               {/* Exit Button */}
               <button 
                 onClick={onExit}
-                className="font-ui px-2.5 sm:px-3.5 py-1 sm:py-1.5 landscape:py-0.5 landscape:px-2.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs landscape:text-[11px] font-semibold flex items-center gap-1 m3-spring active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer"
+                className="font-ui px-2 sm:px-3 py-1 sm:py-1.5 landscape:py-0.5 landscape:px-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs landscape:text-[11px] font-semibold flex items-center gap-1 m3-spring active:scale-95 transition-all shadow-sm shrink-0 cursor-pointer whitespace-nowrap"
                 title="Leave Classroom"
+                aria-label="Leave Classroom"
               >
                 <X className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden sm:inline">Leave Class</span>
+                <span className="hidden md:inline">Leave Class</span>
               </button>
             </div>
           </header>
@@ -1710,6 +1826,20 @@ export function LiveClassroom({
                     revealedCount={revealedBulletCount}
                     isVisualDiagramsSelected={isVisualDiagramsSelected}
                     isStoryteller={isStoryteller}
+                    theme={activeBoardTheme}
+                    slideKey={`slide-${currentStepIndex}`}
+                    isDrawingMode={isDrawingMode}
+                    onToggleDrawingMode={() => setIsDrawingMode(prev => !prev)}
+                    strokesBySlide={strokesBySlide}
+                    activeTool={activeDrawTool}
+                    setActiveTool={setActiveDrawTool}
+                    strokeColor={drawStrokeColor}
+                    setStrokeColor={setDrawStrokeColor}
+                    strokeWidthKey={drawStrokeWidth}
+                    setStrokeWidthKey={setDrawStrokeWidth}
+                    onAddStroke={handleAddStroke}
+                    onUndoStroke={handleUndoStroke}
+                    onClearSlideStrokes={handleClearSlideStrokes}
                   />
                 )}
               </div>
@@ -2015,7 +2145,7 @@ export function LiveClassroom({
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 text-indigo-600 dark:text-amber-300 font-mono whitespace-nowrap">
+                <span className="text-[10px] sm:text-xs font-bold px-1.5 sm:px-2 text-indigo-600 dark:text-amber-300 font-ui tabular-nums whitespace-nowrap">
                   {currentStepIndex + 1}/{Math.max(1, timeline.length)}
                 </span>
                 <button

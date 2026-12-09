@@ -49,6 +49,7 @@ export interface UserProfile {
   lastResetDate: string; // YYYY-MM-DD
   classLevel: string;
   language: string;
+  boardColor?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -74,7 +75,7 @@ interface AuthContextType {
   signInWithEmail: (email: string, pass: string) => Promise<void>;
   signUpWithEmail: (email: string, pass: string, name?: string) => Promise<void>;
   signOutUser: () => Promise<void>;
-  updateSettings: (classLevel: string, language: string) => Promise<void>;
+  updateSettings: (classLevel: string, language: string, boardColor?: string) => Promise<void>;
   deductCredits: (cost: number, featureName: 'Lessons' | 'Magic Lens' | 'AI Search') => Promise<{ success: boolean; error?: string; remainingCredits?: number }>;
   addCredits: (amount: number) => Promise<number>;
   savedItems: SavedEducationalItem[];
@@ -230,6 +231,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           // Initialize new user profile document
           const initialClass = localStorage.getItem('profileClass') || 'Class 10';
           const initialLang = localStorage.getItem('profileLang') || 'English';
+          const initialBoardColor = localStorage.getItem('classroomlm_board_color') || 'emerald';
 
           const newProfile: UserProfile = {
             id: user.uid,
@@ -240,6 +242,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             lastResetDate: today,
             classLevel: initialClass,
             language: initialLang,
+            boardColor: initialBoardColor,
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString()
           };
@@ -278,6 +281,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           lastResetDate: today,
           classLevel: localStorage.getItem('profileClass') || 'Class 10',
           language: localStorage.getItem('profileLang') || 'English',
+          boardColor: localStorage.getItem('classroomlm_board_color') || 'emerald',
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString()
         };
@@ -394,6 +398,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         lastResetDate: today,
         classLevel: localStorage.getItem('profileClass') || 'Class 10',
         language: localStorage.getItem('profileLang') || 'English',
+        boardColor: localStorage.getItem('classroomlm_board_color') || 'emerald',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -457,6 +462,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         lastResetDate: today,
         classLevel: localStorage.getItem('profileClass') || 'Class 10',
         language: localStorage.getItem('profileLang') || 'English',
+        boardColor: localStorage.getItem('classroomlm_board_color') || 'emerald',
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
@@ -502,10 +508,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSavedItems([]);
   }, []);
 
-  // Update User Class and Language Settings in Firestore or manual profile
-  const updateSettings = useCallback(async (classLevel: string, language: string) => {
+  // Update User Class, Language, and Board Color Settings
+  const updateSettings = useCallback(async (classLevel: string, language: string, boardColor?: string) => {
+    const resolvedBoardColor =
+      boardColor ||
+      userProfile?.boardColor ||
+      localStorage.getItem('classroomlm_board_color') ||
+      'emerald';
+
+    try {
+      localStorage.setItem('profileClass', classLevel);
+      localStorage.setItem('profileLang', language);
+      if (boardColor) {
+        localStorage.setItem('classroomlm_board_color', boardColor);
+      }
+    } catch (e) {}
+
     if (!currentUser) return;
-    setUserProfile(prev => prev ? { ...prev, classLevel, language } : null);
+    setUserProfile(prev => prev ? { ...prev, classLevel, language, boardColor: resolvedBoardColor } : null);
 
     // Save to manual session if applicable
     const stored = localStorage.getItem('classroomlm_manual_user');
@@ -515,6 +535,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (parsed.userProfile) {
           parsed.userProfile.classLevel = classLevel;
           parsed.userProfile.language = language;
+          parsed.userProfile.boardColor = resolvedBoardColor;
           localStorage.setItem('classroomlm_manual_user', JSON.stringify(parsed));
         }
       } catch (e) {}
@@ -526,13 +547,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await updateDoc(userDocRef, {
           classLevel,
           language,
+          boardColor: resolvedBoardColor,
           updatedAt: new Date().toISOString()
         });
       } catch (err) {
         console.warn("Settings sync notice:", err);
       }
     }
-  }, [currentUser]);
+  }, [currentUser, userProfile?.boardColor]);
 
   // Database Atomic Credit Deduction with Insufficient Credit Guard & Daily Reset Check
   const deductCredits = useCallback(async (
@@ -776,12 +798,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         localStorage.removeItem('profileClass');
         localStorage.removeItem('profileLang');
+        localStorage.removeItem('classroomlm_manual_user');
+        localStorage.removeItem(getUserSavedStorageKey(uid));
       } catch (e) {
         // ignore
       }
 
-      // 4. Delete the Firebase Auth User
-      await deleteUser(currentUser);
+      // 4. Delete Auth User (Manual backend user vs Firebase user)
+      if (uid.startsWith('usr_')) {
+        try {
+          const token = await getIdToken();
+          if (token) {
+            await fetch('/api/auth/delete', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              }
+            });
+          }
+        } catch (manualErr) {
+          console.warn("[Auth Engine] Manual account backend removal notice:", manualErr);
+        }
+      } else {
+        await deleteUser(currentUser);
+      }
 
       // 5. Clean up local state
       setCurrentUser(null);
@@ -795,7 +836,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       throw error;
     }
-  }, [currentUser]);
+  }, [currentUser, getIdToken]);
 
   const value = useMemo(() => ({
     currentUser,
